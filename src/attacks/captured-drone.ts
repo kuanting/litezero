@@ -1,50 +1,78 @@
-// Captured drone without PUF seed.
+// Captured drone storage without the PUF (cloned storage on different silicon).
 //
-// Attack: the attacker physically seizes a drone's non-volatile storage
-// (black key + helper data) but does NOT have the PUF seed because the seed
-// only lives as silicon variation. Can they unwrap the ECDH private key?
+// Attack: the attacker obtains the drone's non-volatile storage — the sealed
+// wrapping-key record b_W, the sealed scalar record b_D, and the helper data
+// h_D — but not the PUF, which exists only as silicon variation. The attacker
+// tries (a) to regenerate the KEK on different silicon (the storage image
+// cloned onto another device, i.e. a different seed), (b) to open b_D
+// directly with a guessed K_W, and (c) to open b_W directly with a guessed
+// KEK. Can they recover d_D?
 //
-// Defense: without the original PUF seed, the fuzzy extractor cannot
-// reconstruct the same KEK, so the AES-GCM authentication tag on the black
-// key fails and the ECDH private key stays sealed.
+// Defense: without the original PUF the fuzzy extractor cannot reconstruct
+// K_D (helper tag mismatch), so K_W never exists; and each AEAD record
+// authenticates only under its real key, so a guessed key fails at the GCM
+// tag. A same-silicon capture (attacker holds the device WITH its PUF) is not
+// this scenario: it is conceded for mutual authentication (the holder is the
+// drone) and covered for past sessions by the forward-secrecy scenario.
 
-import { aesGcmDecrypt } from "../crypto/primitives.ts";
+import { aesGcmDecrypt, randBytes } from "../crypto/primitives.ts";
+import { generatePufSeed } from "../crypto/puf.ts";
 import {
-  generatePufSeed,
-  pufRegenerate,
-} from "../crypto/puf.ts";
-import { enrollDrone, blackKeyAad } from "../services/drone.ts";
+  blackKeyAad,
+  enrollDrone,
+  unsealDroneScalar,
+  wrapKeyAad,
+} from "../services/drone.ts";
 import type { AttackResult } from "./types.ts";
 
 export async function attackCapturedDrone(): Promise<AttackResult> {
-  // A genuine drone is enrolled.
-  const realSeed = generatePufSeed("drone-alpha");
-  const { blackKey, helper } = enrollDrone(realSeed, "drone-alpha");
+  const droneId = "drone-alpha";
+  // A genuine drone is enrolled; the attacker copies {b_W, b_D, h_D}.
+  const realSeed = generatePufSeed(droneId);
+  const { sealed, helper } = enrollDrone(realSeed, droneId);
 
-  // Attacker tries to regenerate the KEK with a *different* PUF seed
-  // (models a cloned FPGA or a different chip — the seed is intrinsic).
-  const attackerSeed = generatePufSeed("drone-alpha");
+  const rejected: string[] = [];
   let unwrapped = false;
+
+  // (a) Cloned storage on different silicon: a *different* PUF seed.
+  const attackerSeed = generatePufSeed(droneId);
   try {
-    // Two possible failure modes:
-    //   - helper data tag check fails inside pufRegenerate,
-    //   - or the KEK is simply wrong and AES-GCM tag fails.
-    const kek = pufRegenerate(attackerSeed, helper);
-    try {
-      aesGcmDecrypt(kek, blackKey, blackKeyAad("drone-alpha"));
-      unwrapped = true;
-    } finally {
-      kek.fill(0);
-    }
+    const dD = unsealDroneScalar(attackerSeed, helper, sealed, droneId);
+    dD.fill(0);
+    unwrapped = true;
+  } catch (e) {
+    rejected.push(`different silicon -> ${(e as Error).message}`);
+  }
+
+  // (b) Guessed wrapping key against the scalar record b_D.
+  const kwGuess = randBytes(32);
+  try {
+    const dD = aesGcmDecrypt(kwGuess, sealed.dD, blackKeyAad(droneId));
+    dD.fill(0);
+    unwrapped = true;
   } catch {
-    unwrapped = false;
+    rejected.push("guessed K_W -> b_D GCM tag rejected");
+  } finally {
+    kwGuess.fill(0);
+  }
+
+  // (c) Guessed KEK against the wrapping-key record b_W.
+  const kekGuess = randBytes(32);
+  try {
+    const kw = aesGcmDecrypt(kekGuess, sealed.kw, wrapKeyAad(droneId));
+    kw.fill(0);
+    unwrapped = true;
+  } catch {
+    rejected.push("guessed KEK -> b_W GCM tag rejected");
+  } finally {
+    kekGuess.fill(0);
   }
 
   return {
-    name: "captured drone without PUF seed",
+    name: "captured drone storage without PUF (cloned onto different silicon)",
     defended: !unwrapped,
     detail: unwrapped
       ? "attacker extracted the ECDH private key — CATASTROPHIC"
-      : "black key remained sealed — PUF root-of-trust held",
+      : `d_D stayed sealed at every level: ${rejected.join("; ")}`,
   };
 }

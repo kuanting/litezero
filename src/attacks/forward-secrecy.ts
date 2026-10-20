@@ -25,8 +25,7 @@
 
 import { bootstrap, inProcessCloudClient } from "../scenarios/bootstrap.ts";
 import { runUserHandshake } from "../services/user.ts";
-import { blackKeyAad } from "../services/drone.ts";
-import { pufRegenerate } from "../crypto/puf.ts";
+import { unsealDroneScalar } from "../services/drone.ts";
 import { tapTransport } from "./_tap.ts";
 import { aesGcmDecrypt } from "../crypto/primitives.ts";
 import {
@@ -135,10 +134,9 @@ export async function attackForwardSecrecy(): Promise<AttackResult> {
   });
 
   // Leak d_D: recover the drone's static ECDH scalar exactly as the drone does
-  // — regenerate the KEK from the PUF and unseal the black key.
-  const kek = pufRegenerate(h.droneSeed, h.helper);
-  const dD = aesGcmDecrypt(kek, h.blackKey, blackKeyAad(h.droneId));
-  kek.fill(0);
+  // — regenerate the KEK from the PUF and unseal through the two-level
+  // hierarchy (KEK -> K_W -> d_D).
+  const dD = unsealDroneScalar(h.droneSeed, h.helper, h.sealed, h.droneId);
 
   // Z_2 = KA(d_D, E_U): the static-ephemeral half of ikm, genuinely
   // recoverable from the leaked d_D and the observed E_U.

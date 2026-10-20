@@ -29,8 +29,9 @@ import type { Buffer as NodeBuffer } from "node:buffer";
 export type SecretKind =
   | "UserSk"                 // user's ECDSA private scalar
   | "CloudSk"                // cloud's ECDSA private scalar
-  | "DronePufKek"            // PUF-derived key-encryption key
-  | "DroneEcdhStatic"        // d_D, unwrapped from black key
+  | "DronePufKek"            // PUF-derived key-encryption key K_D
+  | "DroneWrapKey"           // device wrapping key K_W, sealed under K_D
+  | "DroneEcdhStatic"        // d_D, unwrapped from black key (sealed under K_W)
   | "EphemeralEcdhScalar"    // per-session e_U or e_D
   | "Z1"                     // Z_1 = e · E (ephemeral-ephemeral)
   | "Z2"                     // Z_2 = d_D · E (static-ephemeral PUF branch)

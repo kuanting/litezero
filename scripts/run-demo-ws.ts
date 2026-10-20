@@ -36,7 +36,7 @@ async function main() {
   });
   // Drone
   const seed = generatePufSeed("drone-alpha");
-  const { droneEcdhPub, blackKey, helper } = enrollDrone(seed, "drone-alpha");
+  const { droneEcdhPub, sealed, helper } = enrollDrone(seed, "drone-alpha");
   cloud.registerDrone({
     droneId: "drone-alpha",
     pubKey: droneEcdhPub.toString("base64"),
@@ -62,7 +62,7 @@ async function main() {
       onCommand: (pt, reply) =>
         reply(Buffer.concat([Buffer.from("ACK:", "utf8"), pt])),
     },
-    blackKey,
+    sealed,
     helper,
   );
   console.log(`[drone] listening on :${droneServer.port}`);

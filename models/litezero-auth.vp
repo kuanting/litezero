@@ -28,14 +28,14 @@ Drone -> Cloud: [pk_D_static]
 principal User[
     generates esk_U
     generates nonceU
-    knows public uid, did, ts
+    knows public uid, did, ts, authz_label
     epk_U = G^esk_U
-    authSig = SIGN(sk_U, HASH(uid, did, nonceU, ts))
+    authSig = SIGN(sk_U, HASH(authz_label, uid, did, nonceU, ts))
 ]
 User -> Cloud: nonceU, authSig
 principal Cloud[
-    knows public uid, did, ts
-    _ = SIGNVERIF(pk_U, HASH(uid, did, nonceU, ts), authSig)?
+    knows public uid, did, ts, authz_label
+    _ = SIGNVERIF(pk_U, HASH(authz_label, uid, did, nonceU, ts), authSig)?
     generates iat, exp
     token = CONCAT(CONCAT(uid, did, nonceU, iat, exp), pk_U, pk_D_static)
     sigC = SIGN(sk_C, token)

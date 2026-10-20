@@ -14,34 +14,27 @@
 
 import { bootstrap, inProcessCloudClient } from "../scenarios/bootstrap.ts";
 import { runUserHandshake } from "../services/user.ts";
-import { enrollDrone, blackKeyAad } from "../services/drone.ts";
+import { enrollDrone, unsealDroneScalar } from "../services/drone.ts";
 import { generatePufSeed } from "../crypto/puf.ts";
-import { pufRegenerate } from "../crypto/puf.ts";
-import { aesGcmDecrypt } from "../crypto/primitives.ts";
 import type { AttackResult } from "./types.ts";
 
 export async function attackKci(): Promise<AttackResult> {
   const h = await bootstrap();
 
   // Attacker has sk_U (modelled: they already hold the user's identity).
-  // They also captured the drone's public black-key and helper data, but
-  // they do not have the drone's PUF seed.
-  const realSeed = h.droneSeed;
-  const { blackKey, helper } = enrollDrone(realSeed, h.droneId);
+  // They also captured the drone's sealed records (b_W, b_D) and helper
+  // data, but they do not have the drone's PUF seed.
+  const { sealed, helper } = enrollDrone(h.droneSeed, h.droneId);
 
-  // Try the attacker's "drone side": fake PUF regeneration.
+  // Try the attacker's "drone side": regeneration on different silicon.
   const fakeSeed = generatePufSeed(h.droneId);
   let attackerHasDScalar = false;
   try {
-    const kek = pufRegenerate(fakeSeed, helper);
-    try {
-      aesGcmDecrypt(kek, blackKey, blackKeyAad(h.droneId));
-      attackerHasDScalar = true;
-    } finally {
-      kek.fill(0);
-    }
+    const dD = unsealDroneScalar(fakeSeed, helper, sealed, h.droneId);
+    dD.fill(0);
+    attackerHasDScalar = true;
   } catch {
-    /* defended */
+    /* defended: regeneration or an unwrap level failed */
   }
 
   // Also confirm: a real user handshake against the real drone still works,

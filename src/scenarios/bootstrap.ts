@@ -7,7 +7,12 @@
 // to test.
 
 import { CloudService } from "../services/cloud.ts";
-import { attachDrone, enrollDrone, type DroneServerStats } from "../services/drone.ts";
+import {
+  attachDrone,
+  enrollDrone,
+  type DroneSealedKeys,
+  type DroneServerStats,
+} from "../services/drone.ts";
 import type { CloudClient, UserIdentity } from "../services/user.ts";
 import {
   exportPublicJwk,
@@ -35,13 +40,14 @@ export interface Harness {
   cloudClient: CloudClient;
   droneSeed: PufSeed;
   /**
-   * The drone's persisted secrets, exposed so attack scenarios can model a
-   * device capture / long-term-key leak. The black key is the PUF-sealed
-   * static ECDH scalar d_D; combined with droneSeed + helper it unseals to the
-   * real d_D exactly as the drone does at handshake time. (These live in
-   * eFuse/flash on a fielded drone.)
+   * The drone's persisted sealed records, exposed so attack scenarios can
+   * model a device capture / long-term-key leak: the wrapping key K_W sealed
+   * under the PUF-derived KEK, and the static ECDH scalar d_D sealed under
+   * K_W. Combined with droneSeed + helper they unseal to the real d_D exactly
+   * as the drone does at handshake time (unsealDroneScalar). On a fielded
+   * drone these live in eFuse/flash.
    */
-  blackKey: { iv: Buffer; ct: Buffer; tag: Buffer };
+  sealed: DroneSealedKeys;
   helper: PufHelperData;
   droneServer: TransportServer;
   /** Live server stats (half-open handshake count), for DoS-bound assertions. */
@@ -98,7 +104,7 @@ export async function bootstrap(opts?: {
 
   // Drone enrolls PUF and registers pub key.
   const droneSeed = generatePufSeed(droneId);
-  const { droneEcdhPub, blackKey, helper } = enrollDrone(droneSeed, droneId);
+  const { droneEcdhPub, sealed, helper } = enrollDrone(droneSeed, droneId);
   const droneRec: DroneRecord = {
     droneId,
     pubKey: droneEcdhPub.toString("base64"),
@@ -142,7 +148,7 @@ export async function bootstrap(opts?: {
         reply(Buffer.concat([Buffer.from("ACK:", "utf8"), pt]));
       }),
     },
-    blackKey,
+    sealed,
     helper,
   );
 
@@ -158,7 +164,7 @@ export async function bootstrap(opts?: {
     cloud,
     cloudClient: inProcessCloudClient(cloud),
     droneSeed,
-    blackKey,
+    sealed,
     helper,
     droneServer,
     droneStats,

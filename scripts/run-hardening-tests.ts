@@ -128,7 +128,7 @@ async function testRebootReplay(): Promise<TestResult> {
       cloudVerifyKey: h.cloud.cloudKey.publicKey,
       authorizedUserKeys: new Map([[h.userIdentity.userId, userPub]]),
     },
-    h.blackKey,
+    h.sealed,
     h.helper,
   );
 

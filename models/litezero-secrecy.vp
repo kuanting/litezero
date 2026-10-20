@@ -19,6 +19,11 @@
 //      is CONCAT(master_info, transcript), so sessions with different
 //      transcripts cannot derive equal keys by construction — matching
 //      deriveSessionKeys in src/protocol/litezero.ts.
+//   4. 2026-10 resubmission: the transcript is HASHed (not CONCATenated), the
+//      64-byte master output is split into ks || km with the directional keys
+//      derived from ks by separate HKDF calls, the authorize digest carries
+//      its "lz/authz/v1" label, and ks itself is queried (it is the key the
+//      computational proof tests).
 //
 // Run (outside this repo): `verifpal verify models/litezero-secrecy.vp`.
 // Requires classic-language Verifpal, verified under 0.53.0 (the last classic
@@ -58,9 +63,10 @@ principal User[
     generates esk_U
     generates nonceU
     knows public uid, did
-    knows public ts
+    knows public ts, authz_label
     epk_U = G^esk_U
-    h_auth = HASH(uid, did, nonceU, ts)
+    // Message 1 digest: SHA-256("lz/authz/v1" || uid|did|nonceU|ts) (authorizeDigest).
+    h_auth = HASH(authz_label, uid, did, nonceU, ts)
     authSig = SIGN(sk_U, h_auth)
 ]
 
@@ -68,8 +74,8 @@ principal User[
 User -> Cloud: nonceU, authSig
 
 principal Cloud[
-    knows public uid, did, ts
-    h_auth_c = HASH(uid, did, nonceU, ts)
+    knows public uid, did, ts, authz_label
+    h_auth_c = HASH(authz_label, uid, did, nonceU, ts)
     _ = SIGNVERIF(pk_U, h_auth_c, authSig)?
     // The drone's static public key was registered at enrollment; binding
     // it into the token means the user consumes an authenticated P_D, not a
@@ -100,7 +106,7 @@ principal Drone[
     // master_info / drone_label / user_label are the fixed ASCII
     // domain-separation constants used by the implementation
     // ("litezero/v1/master", "drone", "user"); modelled as public constants.
-    knows public uid, did, master_info, drone_label, user_label
+    knows public uid, did, master_info, u2d_info, d2u_info, drone_label, user_label
     // (1) Cloud signature
     _ = SIGNVERIF(pk_C, token, cloudSig)?
     // (2) User PoP signature — verified against the user verify key pk_U
@@ -117,11 +123,18 @@ principal Drone[
     salt_d = CONCAT(nonceU, nonceD)
     // Transcript matches transcriptHash in src/protocol/litezero.ts exactly:
     // token || cloudSig || E_U || nonceU || userSig || E_D || nonceD.
-    transcript_d = CONCAT(CONCAT(token, cloudSig, epk_U, nonceU, userSig), epk_D, nonceD)
+    // transcriptHash = SHA-256(token || cloudSig || E_U || nonceU || userSig || E_D || nonceD);
+    // modelled as HASH over the same fields (CONCAT only groups them).
+    transcript_d = HASH(CONCAT(token, cloudSig, epk_U, nonceU, userSig), epk_D, nonceD)
     // HKDF info binds the master label AND the transcript hash, matching
     // deriveSessionKeys in src/protocol/litezero.ts
     // (info = "litezero/v1/master" || transcript).
-    km_d, kU_d, kD_d = HKDF(salt_d, ikm_d, CONCAT(master_info, transcript_d))
+    // 64-byte master = ks || km (deriveSessionKeys); the directional keys are
+    // separate HKDF calls on ks with the empty salt and the u2d/d2u labels
+    // (deriveSubkey), exactly as in src/protocol/litezero.ts.
+    ks_d, km_d = HKDF(salt_d, ikm_d, CONCAT(master_info, transcript_d))
+    kU_d = HKDF(nil, ks_d, u2d_info)
+    kD_d = HKDF(nil, ks_d, d2u_info)
     // MAC domain labels are the literal strings "drone"/"user" (macWithLabel).
     macD = MAC(km_d, CONCAT(transcript_d, drone_label))
 ]
@@ -129,14 +142,16 @@ Drone -> User: epk_D, nonceD, macD
 
 // ---- Phase 4: User completes the handshake using BOTH branches ----
 principal User[
-    knows public master_info, drone_label, user_label
+    knows public master_info, u2d_info, d2u_info, drone_label, user_label
     // Z_1 user side = e_U * E_D; Z_2 user side = e_U * P_D_static.
     ss1_u = epk_D^esk_U
     ss2_u = pk_D_static^esk_U
     ikm_u = CONCAT(ss1_u, ss2_u)
     salt_u = CONCAT(nonceU, nonceD)
-    transcript_u = CONCAT(CONCAT(token, cloudSig, epk_U, nonceU, userSig), epk_D, nonceD)
-    km_u, kU_u, kD_u = HKDF(salt_u, ikm_u, CONCAT(master_info, transcript_u))
+    transcript_u = HASH(CONCAT(token, cloudSig, epk_U, nonceU, userSig), epk_D, nonceD)
+    ks_u, km_u = HKDF(salt_u, ikm_u, CONCAT(master_info, transcript_u))
+    kU_u = HKDF(nil, ks_u, u2d_info)
+    kD_u = HKDF(nil, ks_u, d2u_info)
     macD_u = MAC(km_u, CONCAT(transcript_u, drone_label))
     _ = ASSERT(macD, macD_u)?
     macU = MAC(km_u, CONCAT(transcript_u, user_label))
@@ -169,6 +184,7 @@ principal User[
 ]
 
 queries[
+    confidentiality? ks_u
     confidentiality? km_u
     confidentiality? m_u
     authentication? User -> Drone: macU

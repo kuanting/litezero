@@ -8,6 +8,7 @@ import {
   randBytes,
   seqToIv,
   verifyEcdsa,
+  type GcmCiphertext,
 } from "../crypto/primitives.ts";
 import { createECDH } from "node:crypto";
 import {
@@ -68,23 +69,51 @@ export interface DroneConfig {
 }
 
 /**
- * AAD for the black-key AES-GCM wrap. Binds a versioned domain-separation
- * label and the device identity, so a black-key record can only be unwrapped
- * in the context of the droneId it was sealed for.
+ * AAD for the black-key AES-GCM wrap of the static scalar d_D under the
+ * device wrapping key K_W. Binds a versioned domain-separation label and the
+ * device identity, so a black-key record can only be unwrapped in the context
+ * of the droneId it was sealed for.
  */
 export function blackKeyAad(droneId: string): Buffer {
   return Buffer.from(`litezero/blackkey/v1|${droneId}`, "utf8");
 }
 
 /**
- * Enroll the drone: make an ECDH P-256 keypair, wrap the private scalar with
- * the PUF-derived KEK, and persist only the "black key" + helper data. The
- * wrap binds droneId via the AAD; a fresh random IV is drawn per wrap (and
- * stored in the record), so no (KEK, IV) pair is reused across enrollments.
+ * AAD for the wrap of the device wrapping key K_W under the PUF-derived KEK
+ * K_D (the first level of the two-level hierarchy).
+ */
+export function wrapKeyAad(droneId: string): Buffer {
+  return Buffer.from(`litezero/v1/kw|${droneId}`, "utf8");
+}
+
+/**
+ * Persisted sealed material of a drone: a two-level wrapping hierarchy.
+ *
+ *   PUF seed --(fuzzy extractor + helper)--> K_D (KEK, never stored)
+ *   K_D  wraps  K_W   : kw = AES-256-GCM_{K_D}(K_W; aad = "litezero/v1/kw|droneId")
+ *   K_W  wraps  d_D   : dD = AES-256-GCM_{K_W}(d_D; aad = "litezero/blackkey/v1|droneId")
+ *
+ * This mirrors the vendor flow for PUF black keys (the PUF-derived key wraps a
+ * device AES key, and that key encrypts the actual secret), so the simulator
+ * now exercises the same unwrap path a firmware implementation needs, rather
+ * than sealing an arbitrary scalar directly under the PUF key.
+ */
+export interface DroneSealedKeys {
+  v: 2;
+  kw: GcmCiphertext;
+  dD: GcmCiphertext;
+}
+
+/**
+ * Enroll the drone: make an ECDH P-256 keypair, draw a random device wrapping
+ * key K_W, wrap K_W under the PUF-derived KEK and the scalar under K_W, and
+ * persist only the two sealed records + helper data. Both wraps bind droneId
+ * via their AAD; each draws a fresh random IV (stored in its record), so no
+ * (key, IV) pair is reused across enrollments.
  */
 export function enrollDrone(seed: PufSeed, droneId: string): {
   droneEcdhPub: Buffer;
-  blackKey: { iv: Buffer; ct: Buffer; tag: Buffer };
+  sealed: DroneSealedKeys;
   helper: PufHelperData;
 } {
   const ecdh = createECDH("prime256v1");
@@ -92,9 +121,49 @@ export function enrollDrone(seed: PufSeed, droneId: string): {
   const dScalar = ecdh.getPrivateKey();
 
   const { kek, helper } = pufEnroll(seed);
-  const black = aesGcmEncrypt(kek, dScalar, blackKeyAad(droneId));
+  const kw = randBytes(32);
+  const kwRecord = aesGcmEncrypt(kek, kw, wrapKeyAad(droneId));
+  const dDRecord = aesGcmEncrypt(kw, dScalar, blackKeyAad(droneId));
   kek.fill(0);
-  return { droneEcdhPub, blackKey: black, helper };
+  kw.fill(0);
+  dScalar.fill(0);
+  destroyEcdh(ecdh);
+  return { droneEcdhPub, sealed: { v: 2, kw: kwRecord, dD: dDRecord }, helper };
+}
+
+/**
+ * Regenerate the KEK from the PUF and unwrap the static scalar through the
+ * two-level hierarchy. This is the ONLY unseal path (handshake, and the attack
+ * scenarios that model a device capture). Throws when regeneration or either
+ * AEAD authentication fails; the error message names the failing level so
+ * fault-injection tests can assert where the fail-closed happened.
+ */
+export function unsealDroneScalar(
+  seed: PufSeed,
+  helper: PufHelperData,
+  sealed: DroneSealedKeys,
+  droneId: string,
+): Buffer {
+  const kek = pufRegenerate(seed, helper); // throws: "PUF regeneration failed: ..."
+  let kw: Buffer;
+  try {
+    kw = aesGcmDecrypt(kek, sealed.kw, wrapKeyAad(droneId));
+  } catch {
+    kek.fill(0);
+    throw new Error("wrapping-key unwrap failed: K_W record not authentic under this KEK");
+  }
+  kek.fill(0);
+  // @secret-escapes: dD is returned to the caller (the hello handler), which
+  // uses it for the static ECDH branch and zeroizes it immediately afterwards.
+  let dD: Buffer;
+  try {
+    dD = aesGcmDecrypt(kw, sealed.dD, blackKeyAad(droneId));
+  } catch {
+    kw.fill(0);
+    throw new Error("black-key unwrap failed: d_D record not authentic under K_W");
+  }
+  kw.fill(0);
+  return dD;
 }
 
 interface SessionState {
@@ -153,7 +222,7 @@ class DroneSession {
 
   constructor(
     private cfg: DroneConfig,
-    private blackKey: { iv: Buffer; ct: Buffer; tag: Buffer },
+    private sealed: DroneSealedKeys,
     private helper: PufHelperData,
     private link: Transport,
     /**
@@ -268,13 +337,12 @@ class DroneSession {
     // The hello is fully validated; burn its nonce before any expensive work.
     this.seenHelloNonces.set(msg.nonceU, msg.authToken.exp);
 
-    // Step 3: unwrap d_D using the PUF-derived KEK. d_D lives in RAM only
-    // for the duration of the two ECDH multiplications immediately below.
+    // Step 3: regenerate the KEK from the PUF and unwrap d_D through the
+    // two-level hierarchy (KEK -> K_W -> d_D). d_D lives in RAM only for the
+    // duration of the two ECDH multiplications immediately below.
     let dScalar: Buffer;
     try {
-      const kek = pufRegenerate(this.cfg.pufSeed, this.helper);
-      dScalar = aesGcmDecrypt(kek, this.blackKey, blackKeyAad(this.cfg.droneId));
-      kek.fill(0);
+      dScalar = unsealDroneScalar(this.cfg.pufSeed, this.helper, this.sealed, this.cfg.droneId);
     } catch (e) {
       return this.abort(`puf unwrap failed: ${(e as Error).message}`);
     }
@@ -657,7 +725,7 @@ export interface DroneServerStats {
 export function attachDrone(
   server: TransportServer,
   cfg: DroneConfig,
-  blackKey: { iv: Buffer; ct: Buffer; tag: Buffer },
+  sealed: DroneSealedKeys,
   helper: PufHelperData,
 ): DroneServerStats {
   // Hello-nonce single-use cache, shared by ALL connections to this drone so a
@@ -687,7 +755,7 @@ export function attachDrone(
   };
 
   server.onConnection((link) => {
-    const sess = new DroneSession(cfg, blackKey, helper, link, seenHelloNonces, halfOpen, bootTimeMs);
+    const sess = new DroneSession(cfg, sealed, helper, link, seenHelloNonces, halfOpen, bootTimeMs);
     link.onMessage((s) => {
       // Single strict parsing chokepoint: every inbound byte string is
       // schema-validated before it reaches the session state machine. A
