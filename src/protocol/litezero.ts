@@ -32,6 +32,26 @@ export function canonicalToken(t: AuthToken): Buffer {
 }
 
 /**
+ * Digest the user signs on the authorization request (message 1, user -> cloud).
+ * Domain-separated with "lz/authz/v1" so that no signature under sk_U can be
+ * confused across the authorize, hello, and owner drone-identity contexts; the
+ * payload keeps the `userId|droneId|nonceU|ts` encoding of AuthorizeRequest.
+ */
+export function authorizeDigest(
+  userId: string,
+  droneId: string,
+  nonceUb64: string,
+  ts: number,
+): Buffer {
+  return sha256(
+    Buffer.concat([
+      Buffer.from("lz/authz/v1", "utf8"),
+      Buffer.from(`${userId}|${droneId}|${nonceUb64}|${ts}`, "utf8"),
+    ]),
+  );
+}
+
+/**
  * Domain-separated digest the user signs to prove possession of sk_U directly
  * to the drone (not the cloud). Binds the token, the user's ephemeral public
  * key, and the nonce so a signature captured off one session cannot be

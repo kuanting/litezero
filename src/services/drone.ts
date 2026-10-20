@@ -288,6 +288,9 @@ class DroneSession {
     staticEcdh.setPrivateKey(dScalar);
     const ephEcdh = createECDH("prime256v1");
     const dronePub = ephEcdh.generateKeys();
+    // Sample the drone nonce together with the drone ephemeral (Algorithm 2
+    // step 10); both are fresh per hello and both enter the transcript.
+    const nonceD = randBytes(16);
     let z1: Buffer, z2: Buffer;
     try {
       z1 = ephEcdh.computeSecret(userPub);
@@ -309,7 +312,6 @@ class DroneSession {
     z1.fill(0);
     z2.fill(0);
 
-    const nonceD = randBytes(16);
     // The transcript is computed before key derivation because it is an HKDF
     // input: the session keys are bound to the full handshake transcript in
     // the key schedule itself, not only via the finished MACs.

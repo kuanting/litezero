@@ -14,11 +14,10 @@ import {
   exportPublicJwk,
   generateSigningKey,
   importPublicJwk,
-  sha256,
   signEcdsa,
   verifyEcdsa,
 } from "../crypto/primitives.ts";
-import { canonicalToken, policyDigest } from "../protocol/litezero.ts";
+import { authorizeDigest, canonicalToken, policyDigest } from "../protocol/litezero.ts";
 import type {
   AuthorizeRequest,
   AuthToken,
@@ -81,12 +80,7 @@ export class CloudService {
     }
 
     // Continuous verification — re-check the user signature on every request.
-    const msg = sha256(
-      Buffer.from(
-        `${req.userId}|${req.droneId}|${req.nonceU}|${req.ts}`,
-        "utf8",
-      ),
-    );
+    const msg = authorizeDigest(req.userId, req.droneId, req.nonceU, req.ts);
     const ok = verifyEcdsa(
       importPublicJwk(user.verifyKeyJwk as Parameters<typeof importPublicJwk>[0]),
       msg,

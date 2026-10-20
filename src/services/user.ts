@@ -3,16 +3,17 @@
 import {
   aesGcmDecrypt,
   aesGcmEncrypt,
+  assertValidP256Point,
   ecdhSharedSecret,
   ephemeralEcdh,
   destroyEcdh,
   randBytes,
   seqToIv,
-  sha256,
   signEcdsa,
   verifyEcdsa,
 } from "../crypto/primitives.ts";
 import {
+  authorizeDigest,
   canonicalToken,
   deriveRekeyKeys,
   deriveSessionKeys,
@@ -115,12 +116,7 @@ export async function runUserHandshake(params: {
 
   const nonceU = randBytes(16);
   const ts = Date.now();
-  const msg = sha256(
-    Buffer.from(
-      `${identity.userId}|${droneId}|${nonceU.toString("base64")}|${ts}`,
-      "utf8",
-    ),
-  );
+  const msg = authorizeDigest(identity.userId, droneId, nonceU.toString("base64"), ts);
   const authSig = signEcdsa(identity.signingKey, msg).toString("base64");
   const signed = await cloud.authorize({
     userId: identity.userId,
@@ -246,6 +242,14 @@ export async function runUserHandshake(params: {
     );
   }
   const dronePubStatic = pinnedDronePub;
+  // Validate E_D (on-curve, non-identity) explicitly before any scalar
+  // multiplication (Algorithm 2 step 15); ecdhSharedSecret re-checks it.
+  try {
+    assertValidP256Point(dronePub);
+  } catch {
+    link.close();
+    throw new Error("invalid drone ephemeral public key");
+  }
   const z1 = ecdhSharedSecret(eph, dronePub);
   const z2 = ecdhSharedSecret(eph, dronePubStatic);
   const ikm = Buffer.concat([z1, z2]);
@@ -403,8 +407,7 @@ export async function runUserHandshake(params: {
       // it to the drone in-band over the authenticated channel.
       const n = randBytes(16);
       const t = Date.now();
-      const m = sha256(Buffer.from(
-        `${identity.userId}|${droneId}|${n.toString("base64")}|${t}`, "utf8"));
+      const m = authorizeDigest(identity.userId, droneId, n.toString("base64"), t);
       const sig = signEcdsa(identity.signingKey, m).toString("base64");
       const fresh = await cloud.authorize({
         userId: identity.userId, droneId, nonceU: n.toString("base64"), ts: t, userSig: sig,
@@ -430,6 +433,9 @@ export async function runUserHandshake(params: {
       sendCtrl({ type: "rekey-init", epoch: target, ePub: eph2.pub.toString("base64") });
       const dronePub2 = await got;
       pendingRekey = null;
+      // Explicit point validation of the drone's rekey ephemeral (mirrors the
+      // drone-side check in handleRekeyInit); ecdhSharedSecret re-checks it.
+      assertValidP256Point(dronePub2);
       const ikm2 = ecdhSharedSecret(eph2, dronePub2);
       const next = deriveRekeyKeys(ikm2, transcript, target);
       ikm2.fill(0);

@@ -6,7 +6,9 @@
 
 import { bootstrap, inProcessCloudClient } from "../scenarios/bootstrap.ts";
 import { runUserHandshake } from "../services/user.ts";
-import { randBytes, sha256, signEcdsa } from "../crypto/primitives.ts";
+import { randBytes,
+ signEcdsa } from "../crypto/primitives.ts";
+import { authorizeDigest } from "../protocol/litezero.ts";
 import { tapTransport } from "./_tap.ts";
 import type { AttackResult } from "./types.ts";
 
@@ -105,12 +107,7 @@ export async function attackPreAckInjection(): Promise<AttackResult> {
   // also control; simplest is to authorize + sign like the user does.
   const nonceU = randBytes(16);
   const ts = Date.now();
-  const authMsg = sha256(
-    Buffer.from(
-      `${h.userIdentity.userId}|${h.droneId}|${nonceU.toString("base64")}|${ts}`,
-      "utf8",
-    ),
-  );
+  const authMsg = authorizeDigest(h.userIdentity.userId, h.droneId, nonceU.toString("base64"), ts);
   const authSig = signEcdsa(h.userIdentity.signingKey, authMsg).toString("base64");
   const signed = await h.cloud.authorize({
     userId: h.userIdentity.userId,

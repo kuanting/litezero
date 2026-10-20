@@ -14,7 +14,7 @@ import {
   sha256,
   signEcdsa,
 } from "../crypto/primitives.ts";
-import { canonicalToken, helloSigDigest } from "../protocol/litezero.ts";
+import { authorizeDigest, canonicalToken, helloSigDigest } from "../protocol/litezero.ts";
 import { tapTransport } from "./_tap.ts";
 import type { AttackResult } from "./types.ts";
 
@@ -24,9 +24,7 @@ export async function attackReplayToken(): Promise<AttackResult> {
   // Get a genuine, cloud-signed token for the real user...
   const nonceU = randBytes(16).toString("base64");
   const ts = Date.now();
-  const authMsg = sha256(
-    Buffer.from(`${h.userIdentity.userId}|${h.droneId}|${nonceU}|${ts}`, "utf8"),
-  );
+  const authMsg = authorizeDigest(h.userIdentity.userId, h.droneId, nonceU, ts);
   const authSig = signEcdsa(h.userIdentity.signingKey, authMsg).toString("base64");
   const signed = await h.cloud.authorize({
     userId: h.userIdentity.userId,

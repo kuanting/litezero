@@ -24,10 +24,9 @@ import { runUserHandshake } from "../services/user.ts";
 import {
   ephemeralEcdh,
   randBytes,
-  sha256,
   signEcdsa,
 } from "../crypto/primitives.ts";
-import { canonicalToken, helloSigDigest } from "../protocol/litezero.ts";
+import { authorizeDigest, canonicalToken, helloSigDigest } from "../protocol/litezero.ts";
 import { MAX_PENDING_HANDSHAKES } from "../config.ts";
 import type { HandshakeHello } from "../protocol/messages.ts";
 import type { Transport } from "../transport/types.ts";
@@ -46,9 +45,7 @@ export async function attackDesyncDos(): Promise<AttackResult> {
     const nonceU = randBytes(16);
     const nonceUb64 = nonceU.toString("base64");
     const ts = Date.now();
-    const authMsg = sha256(
-      Buffer.from(`${h.userIdentity.userId}|${h.droneId}|${nonceUb64}|${ts}`, "utf8"),
-    );
+    const authMsg = authorizeDigest(h.userIdentity.userId, h.droneId, nonceUb64, ts);
     const authSig = signEcdsa(h.userIdentity.signingKey, authMsg).toString("base64");
     const signed = await h.cloud.authorize({
       userId: h.userIdentity.userId,

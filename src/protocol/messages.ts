@@ -34,7 +34,7 @@ export interface AuthorizeRequest {
   droneId: string;
   nonceU: B64;
   ts: number;
-  /** ECDSA over SHA-256(userId || droneId || nonceU || ts). */
+  /** ECDSA over SHA-256("lz/authz/v1" || userId|droneId|nonceU|ts) (authorizeDigest). */
   userSig: B64;
 }
 

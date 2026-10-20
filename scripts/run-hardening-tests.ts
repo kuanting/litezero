@@ -416,13 +416,16 @@ async function testGcmTagAndIvEnforced(): Promise<TestResult> {
   });
   const control = await attempt(null);
 
+  // A 4-byte tag is now refused by the wire parser (fixed 16-byte tag length,
+  // spec/litezero-v1.json) before the record reaches the AEAD; aesGcmDecrypt
+  // keeps its own 16-byte check as defense in depth (exercised by unit use).
   const passed = !shortTag.acked && !wrongIv.acked && control.acked
-    && /aead verify failed/.test(shortTag.error) && /iv does not match seq/.test(wrongIv.error);
+    && /bad-data-len:tag/.test(shortTag.error) && /iv does not match seq/.test(wrongIv.error);
   return {
     name: "GCM tag length (16 B) and IV=enc(seq) enforced before decryption",
     passed,
     detail: passed
-      ? "4-byte-tag record rejected; mismatched-IV record rejected; untouched record executed"
+      ? "4-byte-tag record rejected by the parser; mismatched-IV record rejected; untouched record executed"
       : `enforcement wrong (shortTag=${JSON.stringify(shortTag)}, wrongIv=${JSON.stringify(wrongIv)}, control=${JSON.stringify(control)}) — BAD`,
   };
 }
