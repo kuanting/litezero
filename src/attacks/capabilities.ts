@@ -47,6 +47,9 @@ export type Capability =
   | "replay_old_hello"          // has a captured, TTL-valid hello message
   | "inject_pre_session"        // can send frames during the half-open handshake
   | "leak_old_epoch_key"        // has a retired (pre-rekey) directional key/frame
+  | "tamper_helper_data"        // can flip bits in the stored PUF helper data h_D
+  | "tamper_sealed_blob"        // can flip bits in the sealed records b_W / b_D
+  | "fault_puf_read"            // can push the PUF read outside its noise envelope or glitch the seed
   ;
 
 /* ------------------------------------------------------------------ */
@@ -60,6 +63,7 @@ export type Goal =
   | "G4_replay_resistance"       // stale artifacts (token, frame) don't yield a fresh session
   | "G5_zero_trust"              // cloud compromise alone doesn't break past/future sessions
   | "G6_post_compromise_recovery"// after key rotation, fresh sessions are safe
+  | "G7_fail_closed"             // a faulted PUF/seal path yields no key and no session, and recovers
   ;
 
 /* ------------------------------------------------------------------ */
@@ -274,6 +278,35 @@ export const COVERAGE: CapabilityCoverage[] = [
       G2_mutual_auth: "holds",
     },
   },
+  {
+    scenario: "fault-helper-data",
+    capabilities: ["tamper_helper_data"],
+    expect: {
+      // A corrupted tag/challenge/salt or a sketch with more than t errors
+      // produces no KEK and no finish; a fault within t is corrected exactly.
+      G7_fail_closed: "holds",
+      G1_session_confidentiality: "holds",
+    },
+  },
+  {
+    scenario: "fault-sealed-blob",
+    capabilities: ["tamper_sealed_blob"],
+    expect: {
+      // A flipped bit in b_W or b_D is caught by the AEAD of that record.
+      G7_fail_closed: "holds",
+      G1_session_confidentiality: "holds",
+    },
+  },
+  {
+    scenario: "fault-puf-read",
+    capabilities: ["fault_puf_read"],
+    expect: {
+      // Noise beyond the decoder budget or a glitched seed yields no key; a
+      // read inside the budget is corrected to the enrolled KEK.
+      G7_fail_closed: "holds",
+      G1_session_confidentiality: "holds",
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -344,6 +377,29 @@ export const EXPECTED_DEFENSES: ExpectedDefense[] = [
       "After an in-band epoch rekey the previous directional keys are zeroized; " +
       "a frame (or key) from the retired epoch cannot decrypt or be accepted " +
       "into the new epoch, giving intra-session forward secrecy.",
+  },
+  {
+    capabilities: ["tamper_helper_data"],
+    goal: "G7_fail_closed",
+    rationale:
+      "Helper data is public and tamperable; the keyed tag and the BCH budget " +
+      "make regeneration fail loudly instead of yielding a wrong KEK, and the " +
+      "drone aborts before deriving any key.",
+  },
+  {
+    capabilities: ["tamper_sealed_blob"],
+    goal: "G7_fail_closed",
+    rationale:
+      "Each sealed record is AES-GCM authenticated under its own key and AAD; a " +
+      "flipped bit is rejected at that record's tag, so no partial scalar exists.",
+  },
+  {
+    capabilities: ["fault_puf_read"],
+    goal: "G7_fail_closed",
+    rationale:
+      "A read with more than t residual errors per block is rejected by the " +
+      "decoder (no KEK), while reads inside the budget are corrected to the " +
+      "enrolled KEK, so the fault neither opens a session nor changes the key.",
   },
 ];
 

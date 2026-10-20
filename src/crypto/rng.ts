@@ -52,8 +52,13 @@ export function randomBytes(n: number): Buffer {
   }
   // AES-256-CTR PRF keyed by the seed: indistinguishable from random
   // under the standard PRP assumption, and deterministic given the seed.
+  // The per-call counter occupies the HIGH 64 bits of the 128-bit CTR block
+  // counter; CTR mode increments the low 64 bits within a call, so the
+  // keystreams of successive calls never overlap. (Placing the call counter
+  // in the low bits, as an earlier version did, made call n+1 a shifted copy
+  // of call n and correlated consecutive PUF reads.)
   const iv = Buffer.alloc(16);
-  iv.writeBigUInt64BE(seedState.counter, 8);
+  iv.writeBigUInt64BE(seedState.counter, 0);
   seedState.counter += 1n;
   const cipher = createCipheriv("aes-256-ctr", seedState.key, iv);
   return Buffer.concat([cipher.update(Buffer.alloc(n)), cipher.final()]);

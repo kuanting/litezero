@@ -5,6 +5,8 @@ import {
   aesGcmEncrypt,
   assertValidP256Point,
   destroyEcdh,
+  ecdhComputeRaw,
+  ecdhKeygenRaw,
   randBytes,
   seqToIv,
   verifyEcdsa,
@@ -354,15 +356,15 @@ class DroneSession {
     // secret to be unpredictable — see Theorem 1 in the paper.
     const staticEcdh = createECDH("prime256v1");
     staticEcdh.setPrivateKey(dScalar);
-    const ephEcdh = createECDH("prime256v1");
-    const dronePub = ephEcdh.generateKeys();
+    const ephEcdh = ecdhKeygenRaw();
+    const dronePub = ephEcdh.getPublicKey();
     // Sample the drone nonce together with the drone ephemeral (Algorithm 2
     // step 10); both are fresh per hello and both enter the transcript.
     const nonceD = randBytes(16);
     let z1: Buffer, z2: Buffer;
     try {
-      z1 = ephEcdh.computeSecret(userPub);
-      z2 = staticEcdh.computeSecret(userPub);
+      z1 = ecdhComputeRaw(ephEcdh, userPub);
+      z2 = ecdhComputeRaw(staticEcdh, userPub);
     } catch {
       dScalar.fill(0);
       destroyEcdh(staticEcdh); // best-effort native scrub of d_D copy
@@ -648,11 +650,11 @@ class DroneSession {
     } catch {
       return; // invalid rekey ephemeral — ignore
     }
-    const eph = createECDH("prime256v1");
-    const ePub = eph.generateKeys();
+    const eph = ecdhKeygenRaw();
+    const ePub = eph.getPublicKey();
     let ikm: Buffer;
     try {
-      ikm = eph.computeSecret(peerPub);
+      ikm = ecdhComputeRaw(eph, peerPub);
     } catch {
       return; // bad rekey ephemeral — ignore
     }

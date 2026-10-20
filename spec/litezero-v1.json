@@ -1,0 +1,94 @@
+{
+  "$comment": "Authoritative constants of the LiteZero v1 wire and key-schedule specification. scripts/spec-check.ts verifies the code against this file and emits the paper's constants table.",
+  "version": "litezero/v1",
+  "hash": "SHA-256",
+  "mac": "HMAC-SHA256",
+  "kdf": "HKDF-SHA256 (RFC 5869, extract-then-expand on every call; an empty salt is HashLen = 32 zero bytes)",
+  "aead": "AES-256-GCM (SP 800-38D, 96-bit IV, 128-bit tag)",
+  "signature": "ECDSA over P-256 with SHA-256, DER-encoded (FIPS 186-5)",
+  "ecdh": "P-256 x-coordinate (SP 800-56A), uncompressed 65-byte points on the wire",
+  "labels": {
+    "kdf_base": "litezero/v1",
+    "authorize_digest": "lz/authz/v1",
+    "hello_digest": "lz/hello/v1",
+    "drone_identity_digest": "lz/drone-id/v1",
+    "policy_digest": "lz/policy/v1",
+    "master_info": "litezero/v1/master",
+    "subkey_u2d": "litezero/v1/u2d",
+    "subkey_d2u": "litezero/v1/d2u",
+    "rekey_info": "litezero/v1/rekey/<epoch>",
+    "rekey_subkey_u2d": "litezero/v1/rekey/<epoch>/u2d",
+    "rekey_subkey_d2u": "litezero/v1/rekey/<epoch>/d2u",
+    "blackkey_aad": "litezero/blackkey/v1|<droneId>",
+    "wrapkey_aad": "litezero/v1/kw|<droneId>",
+    "puf_kek_info": "litezero/v1/kek",
+    "puf_tag_info": "litezero/v1/kek-tag",
+    "mac_drone": "drone",
+    "mac_user": "user",
+    "frame_aad": "<droneId>|<dir>|<epoch>|<chan>|<seq>"
+  },
+  "static_literals": [
+    "litezero/v1", "lz/authz/v1", "lz/hello/v1", "lz/drone-id/v1", "lz/policy/v1",
+    "litezero/blackkey/v1", "litezero/v1/kw", "litezero/v1/kek", "litezero/v1/kek-tag"
+  ],
+  "digests": {
+    "authorize": "SHA-256( \"lz/authz/v1\" || userId '|' droneId '|' nonceU_base64 '|' ts )  -- signed by sk_U (message 1)",
+    "hello": "SHA-256( \"lz/hello/v1\" || tokenBytes || E_U || nonceU )  -- signed by sk_U (message 3), verified against the pinned vk_U",
+    "drone_identity": "SHA-256( \"lz/drone-id/v1\" || droneId || Q_D )  -- signed by the offline owner key at enrollment",
+    "policy": "SHA-256( \"lz/policy/v1\" || droneId || scope.join(',') || ts )  -- signed by sk_C",
+    "token": "ECDSA_{sk_C}( tokenBytes ) with no label; tokenBytes = canonical JSON with keys in the order droneId, dronePubKey, exp, iat, nonceU, policy, userId, userVerifyKeyJwk",
+    "transcript": "SHA-256( tokenBytes || sigma_C || E_U || nonceU || sigma_U || E_D || nonceD )  -- plain concatenation, all fields fixed-length except tokenBytes and the DER signatures, which are self-delimiting"
+  },
+  "key_schedule": {
+    "ikm": "Z_1 || Z_2 with Z_1 = x(e_D * E_U) = x(e_U * E_D) and Z_2 = x(d_D * E_U) = x(e_U * Q_D), 32 bytes each",
+    "master": "HKDF(ikm, salt = nonceU || nonceD (32 bytes), info = \"litezero/v1/master\" || transcript (18 + 32 bytes), L = 64)",
+    "split": "K_s = master[0..32), K_m = master[32..64)",
+    "directional": "k_{U->D} = HKDF(K_s, salt = empty, info = \"litezero/v1/u2d\", 32); k_{D->U} = HKDF(K_s, salt = empty, info = \"litezero/v1/d2u\", 32)",
+    "confirmation": "tau_D = HMAC_{K_m}( transcript || \"drone\" ); tau_U = HMAC_{K_m}( transcript || \"user\" )",
+    "rekey": "k' = HKDF(Z'_ee, salt = transcript (32 bytes), info = \"litezero/v1/rekey/<epoch>\", 32); k'_{U->D} = HKDF(k', empty, \"litezero/v1/rekey/<epoch>/u2d\", 32); k'_{D->U} likewise with /d2u",
+    "puf_kek": "K_D = HKDF(w, salt = helper.salt (32 bytes), info = \"litezero/v1/kek\", 32), w = recovered 1533-bit response packed MSB-first (192 bytes)",
+    "puf_tag": "tag = HMAC( HKDF(w, helper.salt, \"litezero/v1/kek-tag\", 32), challenge || sketch || salt )"
+  },
+  "record_layer": {
+    "frame_aad": "UTF-8 \"<droneId>|<dir>|<epoch>|<chan>|<seq>\" with dir in {u2d, d2u}, chan in {app, ctrl}, decimal epoch and seq",
+    "frame_iv": "0x00000000 || BE64(seq) (12 bytes); the receiver rejects any IV that is not the encoding of seq",
+    "iv_bytes": 12, "tag_bytes": 16, "key_bytes": 32,
+    "sealed_kw": "AES-256-GCM_{K_D}( K_W ; iv = random 12 bytes, aad = \"litezero/v1/kw|<droneId>\" )",
+    "sealed_dD": "AES-256-GCM_{K_W}( d_D ; iv = random 12 bytes, aad = \"litezero/blackkey/v1|<droneId>\" )"
+  },
+  "lengths": {
+    "nonce": 16, "point": 65, "point_compressed": 33, "scalar": 32, "mac": 32, "iv": 12, "tag": 16,
+    "sig_der_min": 8, "sig_der_max": 72, "sig_raw": 64, "transcript": 32, "master": 64, "subkey": 32,
+    "helper_challenge": 16, "helper_sketch": 192, "helper_salt": 32, "helper_tag": 32,
+    "sealed_record": 60
+  },
+  "puf": { "n": 511, "k": 259, "t": 30, "blocks": 3, "response_bits": 1533, "leakage_bits": 756, "default_noise": 0.05, "default_reads": 3 },
+  "config": {
+    "token_ttl_ms": 30000, "clock_skew_ms": 10000, "replay_window": 64,
+    "max_frames_per_epoch_key": 1073741824, "max_pending_handshakes": 32, "max_seen_hello_nonces": 4096
+  },
+  "messages": [
+    { "id": "M1", "name": "AuthorizeRequest", "dir": "U->C", "fields": [
+      { "name": "userId", "type": "string" }, { "name": "droneId", "type": "string" },
+      { "name": "nonceU", "bytes": 16 }, { "name": "ts", "bytes": 8 }, { "name": "userSig", "bytes": "sig" } ] },
+    { "id": "M2", "name": "SignedAuthToken", "dir": "C->U", "fields": [
+      { "name": "token", "type": "token" }, { "name": "cloudSig", "bytes": "sig" },
+      { "name": "cloudVerifyKeyJwk", "type": "convenience", "note": "non-normative copy; endpoints use the out-of-band vk_C" },
+      { "name": "dronePubKey", "type": "convenience", "note": "non-normative copy of token.dronePubKey" } ] },
+    { "id": "M3", "name": "hello", "dir": "U->D", "fields": [
+      { "name": "authToken", "type": "token" }, { "name": "cloudSig", "bytes": "sig" },
+      { "name": "userPub", "bytes": "point" }, { "name": "nonceU", "bytes": 16 }, { "name": "userSig", "bytes": "sig" } ] },
+    { "id": "M4", "name": "finish", "dir": "D->U", "fields": [
+      { "name": "dronePub", "bytes": "point" }, { "name": "nonceD", "bytes": 16 }, { "name": "macD", "bytes": 32 } ] },
+    { "id": "M5", "name": "ack", "dir": "U->D", "fields": [ { "name": "macU", "bytes": 32 } ] },
+    { "id": "D", "name": "data frame", "dir": "either", "fields": [
+      { "name": "dir", "bytes": 1 }, { "name": "epoch", "bytes": 4 }, { "name": "chan", "bytes": 1 }, { "name": "seq", "bytes": 8 },
+      { "name": "iv", "bytes": 12, "note": "derivable from seq; redundant on the wire" }, { "name": "ct", "type": "payload" }, { "name": "tag", "bytes": 16 } ] }
+  ],
+  "token_fields": [
+    { "name": "userId", "type": "string" }, { "name": "droneId", "type": "string" }, { "name": "nonceU", "bytes": 16 },
+    { "name": "iat", "bytes": 8 }, { "name": "exp", "bytes": 8 }, { "name": "policy", "type": "string", "note": "scope list" },
+    { "name": "userVerifyKeyJwk", "bytes": "point", "note": "convenience copy of vk_U; the drone verifies against its pinned key" },
+    { "name": "dronePubKey", "bytes": "point", "note": "convenience copy of Q_D; the user uses its pinned key and cross-checks" }
+  ]
+}

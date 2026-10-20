@@ -10,3 +10,6 @@ unknown | host: 13th Gen Intel(R) Core(TM) i9-13900 | threads: 32
 #   a8fc2a13d755052616017a4e503d3839667e802a60eb7160168adfe18bddc9f3  models/litezero-cloud-compromise.vp
 #   0270c1beb3e8771d1803bd9afcf7cd138028831cf12f726b3316d31eb3804e4f  models/litezero-ltk-fs.vp
 # wall-clock per model (includes process start and log I/O):
+#   MODEL auth rc=0 wall=2m16s pass_lines=3 fail_lines=0
+#   MODEL secrecy rc=0 wall=8m59s pass_lines=5 fail_lines=0
+#   MODEL kci rc=0 wall=5m36s pass_lines=2 fail_lines=0

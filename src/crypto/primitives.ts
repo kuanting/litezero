@@ -38,6 +38,49 @@ import { assertUnseeded, randomBytes as seededRandomBytes } from "./rng.ts";
 export type JWK = { kty: string; crv?: string; x?: string; y?: string; d?: string };
 
 /* ------------------------------------------------------------------ */
+/* Operation counting (flag-gated; used by scripts/bench-wire.ts)      */
+/* ------------------------------------------------------------------ */
+
+const OP_COUNTS = new Map<string, number>();
+let OP_COUNTING = false;
+// Attribution order matters: PUF code runs inside the drone's call stack, and
+// the in-process cloud runs inside the user's call stack, so the more specific
+// file is checked first. Drone and user never share a stack (the in-process
+// transport delivers through queueMicrotask).
+const PARTY_FILES: Array<[string, string]> = [
+  ["crypto/puf.ts", "puf"],
+  ["services/cloud.ts", "cloud"],
+  ["services/drone.ts", "drone"],
+  ["services/user.ts", "user"],
+];
+
+/** Start (or stop) counting primitive invocations per party; clears the counters. */
+export function enableOpCounting(on = true): void {
+  OP_COUNTING = on;
+  OP_COUNTS.clear();
+}
+
+/** Snapshot of the counters as `{ "<party>:<op>": n }`, sorted by key. */
+export function opCounts(): Record<string, number> {
+  return Object.fromEntries([...OP_COUNTS.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/** Record one primitive invocation; attribution by the calling party's file. */
+export function countOp(op: string): void {
+  if (!OP_COUNTING) return;
+  const stack = new Error().stack ?? "";
+  let party = "other";
+  for (const [file, name] of PARTY_FILES) {
+    if (stack.includes(file)) {
+      party = name;
+      break;
+    }
+  }
+  const key = `${party}:${op}`;
+  OP_COUNTS.set(key, (OP_COUNTS.get(key) ?? 0) + 1);
+}
+
+/* ------------------------------------------------------------------ */
 /* Zeroizable buffer (SP 800-88 Rev.~1, sec.~2.5)                      */
 /* ------------------------------------------------------------------ */
 
@@ -86,9 +129,25 @@ export function ephemeralEcdh(): EphemeralKey {
   // The assertion makes misuse loud; tests that want reproducibility
   // call clearSeed() around ephemeral generation.
   assertUnseeded("ephemeralEcdh");
+  countOp("ecdh_keygen");
   const ecdh = createECDH("prime256v1");
   const pub = ecdh.generateKeys();
   return { pub, ecdh };
+}
+
+/** Counted raw ECDH key generation for callers that manage the ECDH object themselves. */
+export function ecdhKeygenRaw(): ECDH {
+  assertUnseeded("ecdhKeygenRaw");
+  countOp("ecdh_keygen");
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  return ecdh;
+}
+
+/** Counted raw scalar multiplication; the caller has validated `peerPub` already. */
+export function ecdhComputeRaw(ecdh: ECDH, peerPub: Buffer): Buffer {
+  countOp("ecdh");
+  return ecdh.computeSecret(peerPub);
 }
 
 /**
@@ -101,6 +160,7 @@ export function ephemeralEcdh(): EphemeralKey {
  * Throws on an invalid point so callers abort the handshake.
  */
 export function assertValidP256Point(pub: Buffer): void {
+  countOp("point_check");
   if (pub.length !== 65 || pub[0] !== 0x04) {
     throw new Error("invalid EC point: expected 65-byte uncompressed encoding");
   }
@@ -115,6 +175,7 @@ export function assertValidP256Point(pub: Buffer): void {
 
 export function ecdhSharedSecret(self: EphemeralKey, peerPub: Buffer): Buffer {
   assertValidP256Point(peerPub);
+  countOp("ecdh");
   return self.ecdh.computeSecret(peerPub);
 }
 
@@ -171,6 +232,7 @@ export function generateSigningKey(): SigningKeyPair {
 
 /** DER-encoded signature over SHA-256 of msg. */
 export function signEcdsa(priv: KeyObject, msg: Buffer): Buffer {
+  countOp("ecdsa_sign");
   const s = createSign("SHA256");
   s.update(msg);
   s.end();
@@ -178,6 +240,7 @@ export function signEcdsa(priv: KeyObject, msg: Buffer): Buffer {
 }
 
 export function verifyEcdsa(pub: KeyObject, msg: Buffer, sig: Buffer): boolean {
+  countOp("ecdsa_verify");
   const v = createVerify("SHA256");
   v.update(msg);
   v.end();
@@ -201,10 +264,12 @@ export function importPublicJwk(jwk: JWK): KeyObject {
 /* ------------------------------------------------------------------ */
 
 export function sha256(buf: Buffer): Buffer {
+  countOp("sha256");
   return createHash("sha256").update(buf).digest();
 }
 
 export function hmacSha256(key: Buffer, msg: Buffer): Buffer {
+  countOp("hmac");
   return createHmac("sha256", key).update(msg).digest();
 }
 
@@ -214,6 +279,7 @@ export function hkdf(
   info: string | Buffer,
   length = 32,
 ): Buffer {
+  countOp("hkdf");
   const infoBuf = typeof info === "string" ? Buffer.from(info, "utf8") : info;
   // Node's hkdfSync returns an ArrayBuffer — convert to Buffer.
   const ab = hkdfSync("sha256", ikm, salt, infoBuf, length);
@@ -247,6 +313,7 @@ export function aesGcmEncrypt(
 ): GcmCiphertext {
   if (key.length !== 32) throw new Error("AES-256-GCM key must be 32 bytes");
   if (iv.length !== 12) throw new Error("GCM IV must be 12 bytes");
+  countOp("aes_gcm_seal");
   const c = createCipheriv("aes-256-gcm", key, iv);
   if (aad.length > 0) c.setAAD(aad);
   const ct = Buffer.concat([c.update(plaintext), c.final()]);
@@ -265,6 +332,7 @@ export function aesGcmDecrypt(
   // (12, 8, 4 bytes), which would void any forgery bound stated for tau = 128.
   if (frame.iv.length !== GCM_IV_BYTES) throw new Error("GCM IV must be 12 bytes");
   if (frame.tag.length !== GCM_TAG_BYTES) throw new Error("GCM tag must be 16 bytes");
+  countOp("aes_gcm_open");
   const d = createDecipheriv("aes-256-gcm", key, frame.iv, { authTagLength: GCM_TAG_BYTES });
   if (aad.length > 0) d.setAAD(aad);
   d.setAuthTag(frame.tag);

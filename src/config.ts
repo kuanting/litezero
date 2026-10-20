@@ -67,17 +67,33 @@ export const KDF_LABEL = "litezero/v1";
 
 // Simulated PUF parameters.
 //
-// Real RO-PUFs on FPGAs exhibit bit-error rates of ~2–8 % per read and combine
-// majority voting with a BCH-style ECC to drive the false-rejection rate down
-// to ~1e-6 or better. This reference simulator has no real silicon, so it
-// assumes an *idealized reliable* PUF: read-noise is disabled (PUF_NOISE_PROB =
-// 0), so a correct device always regenerates its KEK, while a wrong die still
-// fails deterministically (its intrinsic secret differs, so the fuzzy-extractor
-// tag never matches — this is what backs the captured-drone defense).
+// The software PUF models a ring-oscillator PUF whose clean response is a
+// deterministic function of the per-device seed, with three realism knobs:
 //
-// The majority-vote + code-offset machinery in crypto/puf.ts is retained so a
-// nonzero PUF_NOISE_PROB can be set to study reliability; characterizing the
-// real RO-PUF error rate on silicon and tuning the ECC budget is future work.
-export const PUF_RESPONSE_BITS = 256; // size of the raw PUF response.
-export const PUF_NOISE_PROB = 0; // idealized reliable PUF (no read-noise); see above.
-export const PUF_MAJORITY_READS = 15; // reads combined by majority vote.
+//   PUF_NOISE_PROB       per-bit flip probability of a single raw read (the
+//                        intra-device bit-error rate). Published RO-PUF
+//                        figures lie in the low percent range at nominal
+//                        conditions and rise with temperature/voltage drift;
+//                        the default 5 % is deliberately above nominal.
+//   PUF_MAJORITY_READS   raw reads combined by bitwise majority vote before
+//                        error correction; R = 3 reduces a 5 % raw rate to an
+//                        effective rate of about 0.7 %.
+//   PUF_UNSTABLE_FRACTION fraction of response bits that are "dark" (flip
+//                        with probability 1/2 at every read, independent of
+//                        PUF_NOISE_PROB); 0 by default, used by the
+//                        characterization sweep.
+//
+// Error correction is a code-offset fuzzy extractor over three BCH
+// [511,259,t=30] blocks (src/crypto/bch.ts), i.e. a 1533-bit response, with
+// a seeded strong extractor (HKDF with a stored salt) and a keyed helper-data
+// tag (src/crypto/puf.ts). Helper-data leakage is n-k = 252 bits per block.
+// All three knobs can be overridden through the environment for sweeps.
+function envNumber(name: string, fallback: number): number {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && process.env[name] !== undefined ? v : fallback;
+}
+export const PUF_ECC = { n: 511, k: 259, t: 30, blocks: 3 } as const;
+export const PUF_RESPONSE_BITS = PUF_ECC.n * PUF_ECC.blocks; // 1533
+export const PUF_NOISE_PROB = envNumber("LZ_PUF_NOISE", 0.05);
+export const PUF_MAJORITY_READS = Math.max(1, Math.floor(envNumber("LZ_PUF_READS", 3)));
+export const PUF_UNSTABLE_FRACTION = envNumber("LZ_PUF_UNSTABLE", 0);

@@ -1,9 +1,9 @@
 {
   "name": "litezero-sim",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "CC-BY-NC-4.0",
-  "description": "Reference simulator and attack battery for LiteZero — a provably secure hardware-anchored AKE for MAVLink-based zero-trust Internet of Drones.",
+  "description": "Reference simulator and attack battery for LiteZero \u2014 a provably secure hardware-anchored AKE for MAVLink-based zero-trust Internet of Drones.",
   "type": "module",
   "scripts": {
     "demo": "node --experimental-transform-types --no-warnings scripts/run-demo.ts",
@@ -15,11 +15,18 @@
     "matrix": "node --experimental-transform-types --no-warnings scripts/run-capability-matrix.ts",
     "harden": "node --experimental-transform-types --no-warnings scripts/run-hardening-tests.ts",
     "lint:secrets": "node --experimental-transform-types --no-warnings scripts/dead-secret-lint.ts",
+    "spec:check": "node --experimental-transform-types --no-warnings scripts/spec-check.ts",
+    "spec:latex": "node --experimental-transform-types --no-warnings scripts/spec-check.ts --latex",
     "bench": "node --experimental-transform-types --no-warnings scripts/bench.ts",
+    "bench:wire": "node --experimental-transform-types --no-warnings scripts/bench-wire.ts",
     "bench:bun": "bun scripts/bench.ts",
+    "puf:characterize": "node --experimental-transform-types --no-warnings scripts/puf-characterize.ts",
+    "bch:test": "node --experimental-transform-types --no-warnings scripts/bch-selftest.ts",
+    "on-target:ingest": "node --experimental-transform-types --no-warnings scripts/on-target-ingest.ts",
     "reproduce": "bash scripts/reproduce.sh",
     "typecheck": "tsc --noEmit",
-    "verifpal": "for m in auth secrecy kci fs; do verifpal verify models/litezero-$m.vp || exit 1; done",
+    "verifpal": "for m in auth secrecy kci fs cloud-compromise ltk-fs; do verifpal verify models/litezero-$m.vp || exit 1; done",
+    "verifpal:rerun": "bash scripts/verifpal-rerun.sh",
     "test": "node --experimental-transform-types --no-warnings scripts/run-attacks.ts"
   },
   "devDependencies": {

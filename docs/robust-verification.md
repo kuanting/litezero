@@ -58,10 +58,16 @@ is the owner re-pinning flow) and exercised by the executable battery below.
 Run:
 
 ```
-npm run verifpal        # = verifpal verify models/litezero-{auth,secrecy,kci,fs}.vp
+npm run verifpal        # = verifpal verify models/litezero-{auth,secrecy,kci,fs,cloud-compromise,ltk-fs}.vp
+npm run verifpal:rerun  # one model at a time, with timeout; writes models/rerun-<date>.txt
 ```
 
-Expected: all eight queries hold; the reference output is `models/expected.txt`.
+Expected: all sixteen queries across the six models hold; the reference output
+is `models/expected.txt`. The models hash the transcript, split the HKDF master
+into `ks || km` and derive the directional keys from `ks` (as the code does),
+and carry the `lz/authz/v1` label; `litezero-cloud-compromise.vp` leaks `sk_C`
+from the start (the zero-trust lemma) and `litezero-ltk-fs.vp` leaks `sk_U`
+and `d_D` after the session (handshake forward secrecy).
 (**Classic-language Verifpal required; verified under 0.53.0**, the last
 classic release — 0.60+ and 1.x reserve `g`, reject the classic `G^`
 notation, and do not parse the models; the older 0.27.x line parses them but
@@ -69,24 +75,28 @@ is orders of magnitude slower. If verifpal is absent the symbolic check is
 *pending* and the executable battery below is the operative evidence.)
 
 ### 2.2 Capability-based attack battery
-`src/attacks/capabilities.ts` declares fifteen attacker capabilities and
-six security goals; `scripts/run-capability-matrix.ts` runs every
+`src/attacks/capabilities.ts` declares eighteen attacker capabilities and
+seven security goals; `scripts/run-capability-matrix.ts` runs every
 scenario and cross-checks both (a) per-scenario `defended` outcome
 against the declared expectation and (b) coverage of
 `EXPECTED_DEFENSES` entries via capability subsumption.
 
-Capabilities (v1.1 adds the last three):
+Capabilities (v1.1 added `replay_old_hello`, `inject_pre_session`,
+`leak_old_epoch_key`; the 2026-10 resubmission added the three fault-injection
+capabilities):
 
 ```
 observe_transit, tamper_transit, replay_old_token, replay_old_frame,
 leak_cloud_db, leak_sk_C, leak_sk_U,
 capture_drone_diff_silicon, capture_drone_same_silicon,
 rogue_peer, unknown_key_share, kci_drone_static,
-replay_old_hello, inject_pre_session, leak_old_epoch_key
+replay_old_hello, inject_pre_session, leak_old_epoch_key,
+tamper_helper_data, tamper_sealed_blob, fault_puf_read
 ```
 
-Goals (`G1`-`G6`): session-key confidentiality, mutual auth, forward
-secrecy, replay resistance, zero-trust, post-compromise recovery.
+Goals (`G1`-`G7`): session-key confidentiality, mutual auth, forward
+secrecy, replay resistance, zero-trust, post-compromise recovery, fail-closed
+under PUF/seal faults.
 
 Scenarios now in battery: 21. The v1.1 continuous-verification hardening
 added four — `hello-replay` (single-use `n_U` cache), `pre-ack-injection`
@@ -96,15 +106,21 @@ added four — `hello-replay` (single-use `n_U` cache), `pre-ack-injection`
 `mavlink-injection` carries real MAVLink v2 as the session payload and shows a
 forged-but-valid command is rejected with no plaintext C2 on the wire.
 
-Current status:
+Current status (2026-10 resubmission):
 
 ```
-capability matrix : 21/21 scenarios defended, 7/7 expected-defense entries covered
-attack battery     : 19/19 scenarios defended, 40/40 runs → 760/760 outcomes
+capability matrix : 24/24 scenarios defended, 10/10 expected-defense entries covered
+attack battery     : 22/22 scenarios defended, 40/40 runs → 880/880 outcomes
+hardening tests    : 6/6
+spec check         : 56 constants verified, 0 mismatches (spec/litezero-v1.json)
 ```
 
 (The capability matrix adds `replay-and-tamper` and `powerful-attacker` on top
-of the 19 in `run-attacks.ts`; the 40-run stability sweep is over the battery.)
+of the 22 in `run-attacks.ts`; the 40-run stability sweep is over the battery.
+The three fault-injection scenarios — `fault-helper-data`, `fault-sealed-blob`,
+`fault-puf-read` — corrupt the PUF helper data, the two sealed records and the
+PUF read itself and check that the drone produces no key and no `finish`,
+then recovers.)
 
 Run:
 
@@ -132,7 +148,7 @@ First run of this lint surfaced three real issues:
 Post-fix:
 
 ```
-[dead-secret-lint] clean (40 files scanned)
+[dead-secret-lint] clean (43 files scanned)
 ```
 
 Run:
@@ -162,14 +178,16 @@ runtime in addition to the static scan.
 
 | Check | v1 | v2 / v1.1 |
 |---|---|---|
-| Symbolic formal model | none (prose) | Verifpal 0.53.0, four models, 8 queries (incl. KCI and `phase[1]` rekey FS) |
-| Attack battery style | 7 named scenarios | 21 scenarios organised over 15 capabilities × 6 goals |
+| Symbolic formal model | none (prose) | Verifpal 0.53.0, six models, 16 queries (incl. KCI, `phase[1]` rekey FS, cloud compromise, post-session long-term-key leak) |
+| Attack battery style | 7 named scenarios | 24 scenarios organised over 18 capabilities × 7 goals |
 | Carried application protocol | toy strings | real MAVLink v2 (pymavlink wire-compatible), with a MAVLink-injection scenario |
 | Attack battery catches reviewer flaws | no | yes — `stolen-cloud-key`, `token-bearer`, `powerful-attacker`, `replay-and-tamper` |
 | Half-open / replay hardening | no | ack-gated session, single-use `n_U` cache, epoch gate (`hello-replay`, `pre-ack-injection`, `stale-epoch-rekey`) |
 | Continuous verification | claimed, not implemented | in-band token refresh, epoch rekey, cloud-signed policy push (`forged-refresh`) |
 | Hardware claims audited | no | 20-row table against UG1085/UG1283/XAPP1323/XAPP1333 |
-| Secret-zeroization lint | none | zero-dep static scanner, clean over 34 files |
+| Secret-zeroization lint | none | zero-dep static scanner, clean over 43 files |
+| Code-vs-spec consistency | none | `spec/litezero-v1.json` + `npm run spec:check` (labels, salts, infos, AADs, IVs, lengths, parser rules) |
+| PUF model | zero noise, XOR sketch, unkeyed tag, one-level seal | 5 % read noise, 3-read voting, 3×BCH[511,259,30] code-offset extractor, seeded HKDF extractor, keyed tag, two-level seal (KEK → K_W → d_D) |
 | Post-fix zeroization bugs found | n/a | 3 (user-side `z1`/`z2`/`ikm` + two `kek` paths) |
 | Hardware ECC accelerator claim | asserted | REVISED: software P-256 in PS DRAM with mlock + XMPU-isolated aperture |
 
@@ -202,10 +220,14 @@ runtime in addition to the static scan.
 ```
 cd LiteZero_sim
 npm install            # no runtime deps, installs dev toolchain only
-npm run attack         # 19/19 battery scenarios defended
-npm run matrix         # 21/21 scenarios defended, 7/7 coverage entries
+npm run attack         # 22/22 battery scenarios defended
+npm run matrix         # 24/24 scenarios defended, 10/10 coverage entries
+npm run harden         # 6/6 hardening tests
+npm run spec:check     # 0 mismatches against spec/litezero-v1.json
+npm run bench:wire     # message sizes, op counts (match the paper's table), storage
+npm run puf:characterize --quick
 npm run mavlink:test   # in-repo MAVLink v2 codec self-test
 npm run lint:secrets   # dead-secret static scanner clean
-npm run verifpal       # all 8 queries hold across the four models (Verifpal 0.53.0, installed separately)
+npm run verifpal       # all 16 queries hold across the six models (Verifpal 0.53.0, installed separately)
 python3 tools/mavlink_interop_check.py  # optional: pymavlink wire-compat (pip install pymavlink)
 ```

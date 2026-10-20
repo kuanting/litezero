@@ -35,6 +35,11 @@ import {
   attackForgedRefresh,
 } from "../src/attacks/continuous-verification.ts";
 import { attackMavlinkInjection } from "../src/attacks/mavlink-injection.ts";
+import {
+  attackFaultHelperData,
+  attackFaultSealedBlob,
+  attackFaultPufRead,
+} from "../src/attacks/fault-injection.ts";
 import type { AttackResult } from "../src/attacks/types.ts";
 
 import {
@@ -70,6 +75,9 @@ const runners: Record<string, Runner> = {
   "stale-epoch-rekey": attackStaleEpochAfterRekey,
   "forged-refresh": attackForgedRefresh,
   "mavlink-injection": attackMavlinkInjection,
+  "fault-helper-data": attackFaultHelperData,
+  "fault-sealed-blob": attackFaultSealedBlob,
+  "fault-puf-read": attackFaultPufRead,
 };
 
 const GREEN = "\u001b[32m";

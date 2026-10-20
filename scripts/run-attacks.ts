@@ -27,6 +27,11 @@ import {
   attackForgedRefresh,
 } from "../src/attacks/continuous-verification.ts";
 import { attackMavlinkInjection } from "../src/attacks/mavlink-injection.ts";
+import {
+  attackFaultHelperData,
+  attackFaultSealedBlob,
+  attackFaultPufRead,
+} from "../src/attacks/fault-injection.ts";
 import type { AttackResult } from "../src/attacks/types.ts";
 
 const runners: Array<() => Promise<AttackResult>> = [
@@ -49,6 +54,9 @@ const runners: Array<() => Promise<AttackResult>> = [
   attackStaleEpochAfterRekey,  // v2 cont-verify: retired-epoch frame rejected after rekey
   attackForgedRefresh,         // v2 cont-verify: only cloud-signed refresh/policy is applied
   attackMavlinkInjection,      // MAVLink: raw forged command rejected; no plaintext C2 on the wire
+  attackFaultHelperData,       // fault injection: corrupted helper data fails closed, <= t corrected
+  attackFaultSealedBlob,       // fault injection: corrupted b_W / b_D rejected at the record's AEAD
+  attackFaultPufRead,          // fault injection: noise beyond t / glitched seed fail closed
 ];
 
 // Independent repetitions per scenario. Every repetition draws fresh

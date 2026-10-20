@@ -3,10 +3,12 @@
 # Runs on every push / PR:
 #   1. typecheck (tsc --noEmit)
 #   2. dead-secret static lint (every secret zeroized or exempted with reason)
-#   3. the full 19-scenario attack battery (must defend every attack)
-#   4. the 21-scenario capability matrix
-#   5. MAVLink codec self-test
-#   6. a short microbenchmark pass (1k trials, smoke only — full 10k trials
+#   3. the code-vs-spec consistency check (spec/litezero-v1.json)
+#   4. the full 22-scenario attack battery (must defend every attack)
+#   5. the 24-scenario capability matrix
+#   6. drone-hardening regression tests, BCH self-test, PUF sweep (quick)
+#   7. MAVLink codec self-test, wire/op/storage accounting
+#   8. a short microbenchmark pass (1k trials, smoke only — full 10k trials
 #      are reproduced offline via scripts/reproduce.sh)
 #
 # Node version is pinned to .nvmrc for reproducibility.
@@ -45,11 +47,22 @@ jobs:
       - name: Dead-secret lint
         run: node --experimental-transform-types --no-warnings scripts/dead-secret-lint.ts
 
-      - name: Attack battery (all 19 scenarios must be defended)
+      - name: Spec consistency check
+        run: node --experimental-transform-types --no-warnings scripts/spec-check.ts
+
+      - name: Attack battery (all 22 scenarios must be defended)
         run: node --experimental-transform-types --no-warnings scripts/run-attacks.ts
 
-      - name: Capability matrix (all 21 scenarios must be defended)
+      - name: Capability matrix (all 24 scenarios must be defended)
         run: node --experimental-transform-types --no-warnings scripts/run-capability-matrix.ts
+
+      - name: BCH self-test and PUF characterization (quick)
+        run: |
+          node --experimental-transform-types --no-warnings scripts/bch-selftest.ts
+          node --experimental-transform-types --no-warnings scripts/puf-characterize.ts --quick
+
+      - name: Wire / op / storage accounting
+        run: node --experimental-transform-types --no-warnings scripts/bench-wire.ts
 
       - name: Drone-hardening regression tests (reboot replay, cache fail-closed)
         run: node --experimental-transform-types --no-warnings scripts/run-hardening-tests.ts
@@ -60,5 +73,4 @@ jobs:
       - name: Microbenchmark smoke test
         env:
           BENCH_TRIALS: 1000
-          BENCH_SEED: "0xC0FFEE"
         run: node --experimental-transform-types --no-warnings scripts/bench.ts
