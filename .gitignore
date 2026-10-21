@@ -22,3 +22,5 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+models/rerun-logs/
+models/rerun-logs-driver.txt
