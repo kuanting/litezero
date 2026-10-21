@@ -35,7 +35,7 @@ for m in "${MODELS[@]}"; do
   f="models/litezero-$m.vp"; log="$LOGDIR/$m.txt"
   t0=$(date +%s)
   timeout "$TMO" nice -n 10 "$VERIFPAL" verify "$f" 2>&1 \
-    | grep -a --line-buffered -E 'Pass|Fail|queries pass|queries fail|deductions|rror|panic' > "$log"
+    | grep -a --line-buffered -v -E '^[[:space:]]*│|Deduction|^[[:space:]]*$' > "$log"
   rc=${PIPESTATUS[0]}
   t1=$(date +%s); wall=$((t1 - t0))
   pass=$(grep -c 'Pass' "$log"); failn=$(grep -c 'Fail' "$log")

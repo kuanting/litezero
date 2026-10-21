@@ -86,6 +86,16 @@ Cloud -> User: token, cloudSig
 // ---- Phase 2: User signs the hello payload for the drone ----
 principal User[
     _ = SIGNVERIF(pk_C, token, cloudSig)?
+    // The user checks that the token names itself, the intended drone, and the
+    // nonce it sent, and that its embedded keys equal the pinned anchors
+    // (src/services/user.ts: userId/droneId/nonceU check, pinned Q_D cross-check).
+    t_core, t_pkU, t_pkD = SPLIT(token)
+    t_uid, t_did, t_nonce, t_iat, t_exp = SPLIT(t_core)
+    _ = ASSERT(t_uid, uid)?
+    _ = ASSERT(t_did, did)?
+    _ = ASSERT(t_nonce, nonceU)?
+    _ = ASSERT(t_pkU, pk_U)?
+    _ = ASSERT(t_pkD, pk_D_static)?
     // sigma_U: User proof-of-possession consumed by the DRONE, binding
     // (tok, E_U, n_U) so the sig is not splice-able onto another session.
     hello_digest = HASH(token, epk_U, nonceU)
@@ -100,8 +110,13 @@ principal Drone[
     // domain-separation constants used by the implementation
     // ("litezero/v1/master", "drone", "user"); modelled as public constants.
     knows public uid, did, master_info, u2d_info, d2u_info, drone_label, user_label
-    // (1) Cloud signature
+    // (1) Cloud signature, then the token must name this drone and the
+    //     hello's nonce must equal the token's (src/services/drone.ts).
     _ = SIGNVERIF(pk_C, token, cloudSig)?
+    d_core, d_pkU, d_pkD = SPLIT(token)
+    d_uid, d_did, d_nonce, d_iat, d_exp = SPLIT(d_core)
+    _ = ASSERT(d_did, did)?
+    _ = ASSERT(d_nonce, nonceU)?
     // (2) User PoP signature — verified against the user verify key pk_U
     // PINNED at provisioning (Option A); the token's copy is convenience.
     hello_digest_d = HASH(token, epk_U, nonceU)

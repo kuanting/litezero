@@ -1,15 +1,12 @@
 # Verifpal rerun of the LiteZero models (sequential, one model at a time, timeout 3h each)
 # verifpal: Verifpal 0.53.0
 unknown | host: 13th Gen Intel(R) Core(TM) i9-13900 | threads: 32
-# started: 2026-10-21T04:59:49+08:00
+# started: 2026-10-21T10:42:04+08:00
 # model file hashes (sha256):
-#   9007f243c7c0dd2195f8be8a7aee968b6107f45d19a07445b672086a3de265c6  models/litezero-auth.vp
-#   d9ae278722c876dd5204df38f95ce5108051194391e9bd809ff37e954a6fab5a  models/litezero-secrecy.vp
-#   9d6998e6e9f1c0af4521565d9c43bc6992fc5e1aa7eeca2df9c8b1a33024cde4  models/litezero-kci.vp
-#   c84062a5e23aa74ce81deeffca15247c14be282c10905fc9d63e76b6fb7e34a4  models/litezero-fs.vp
-#   a8fc2a13d755052616017a4e503d3839667e802a60eb7160168adfe18bddc9f3  models/litezero-cloud-compromise.vp
-#   0270c1beb3e8771d1803bd9afcf7cd138028831cf12f726b3316d31eb3804e4f  models/litezero-ltk-fs.vp
+#   3549136237bceb0c6a6114b11d0b437008790fd57881e778066b195417403b43  models/litezero-auth.vp
+#   ff67763a238e5d3b22c6f7451a88fe7f5779d0033a4230b755262d80fbdeff80  models/litezero-secrecy.vp
+#   dac7fc4ce736d4353eb705d4537662d8bf76c294bf37c9bc5a904031fcbca4f8  models/litezero-kci.vp
+#   394fdc5d8c742d120b064145414d67007090cae88c1ed320e0a1d805bf1b872e  models/litezero-fs.vp
+#   1dccb255ace5f34741f12e5cc2c7d9c7497427ae5006d7d870ccebeddc772933  models/litezero-cloud-compromise.vp
+#   5b533fa9f75e77a033b6b4bc3423e9e90ed9541ffe2e635693fb1c75b8b00b22  models/litezero-ltk-fs.vp
 # wall-clock per model (includes process start and log I/O):
-#   MODEL auth rc=0 wall=2m16s pass_lines=3 fail_lines=0
-#   MODEL secrecy rc=0 wall=8m59s pass_lines=5 fail_lines=0
-#   MODEL kci rc=0 wall=5m36s pass_lines=2 fail_lines=0
