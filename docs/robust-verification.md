@@ -62,7 +62,7 @@ npm run verifpal        # = verifpal verify models/litezero-{auth,secrecy,kci,fs
 npm run verifpal:rerun  # one model at a time, with timeout; writes models/rerun-<date>.txt
 ```
 
-Expected: all sixteen queries across the six models hold; the reference output
+Expected: all seventeen queries across the six models hold; the reference output
 is `models/expected.txt`. The models hash the transcript, split the HKDF master
 into `ks || km` and derive the directional keys from `ks` (as the code does),
 and carry the `lz/authz/v1` label; `litezero-cloud-compromise.vp` leaks `sk_C`
@@ -178,7 +178,7 @@ runtime in addition to the static scan.
 
 | Check | v1 | v2 / v1.1 |
 |---|---|---|
-| Symbolic formal model | none (prose) | Verifpal 0.53.0, six models, 16 queries (incl. KCI, `phase[1]` rekey FS, cloud compromise, post-session long-term-key leak) |
+| Symbolic formal model | none (prose) | Verifpal 0.53.0, six models, 17 queries (incl. KCI, `phase[1]` rekey FS, cloud compromise with drone-side key secrecy, post-session long-term-key leak) |
 | Attack battery style | 7 named scenarios | 24 scenarios organised over 18 capabilities × 7 goals |
 | Carried application protocol | toy strings | real MAVLink v2 (pymavlink wire-compatible), with a MAVLink-injection scenario |
 | Attack battery catches reviewer flaws | no | yes — `stolen-cloud-key`, `token-bearer`, `powerful-attacker`, `replay-and-tamper` |
@@ -228,6 +228,6 @@ npm run bench:wire     # message sizes, op counts (match the paper's table), sto
 npm run puf:characterize --quick
 npm run mavlink:test   # in-repo MAVLink v2 codec self-test
 npm run lint:secrets   # dead-secret static scanner clean
-npm run verifpal       # all 16 queries hold across the six models (Verifpal 0.53.0, installed separately)
+npm run verifpal       # all 17 queries hold across the six models (Verifpal 0.53.0, installed separately)
 python3 tools/mavlink_interop_check.py  # optional: pymavlink wire-compat (pip install pymavlink)
 ```

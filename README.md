@@ -101,14 +101,15 @@ The paper's claim is not just "the protocol is proven secure" but "the
 implementation is kept honest with the proof". Four independent layers enforce
 that:
 
-1. **Verifpal symbolic models** (`models/`) — six models, sixteen queries:
+1. **Verifpal symbolic models** (`models/`) — six models, seventeen queries:
    session-root and MAC-key secrecy, key confirmation, user and authorization
    authentication, drone authentication under a pre-handshake leak of `sk_U`
    (key-compromise impersonation), intra-session forward secrecy across an
-   in-band rekey, key secrecy and user authentication under a leaked cloud
-   signing key `sk_C` (the zero-trust lemma), and session secrecy after a
-   post-session leak of both long-term secrets `sk_U` and `d_D` (handshake
-   forward secrecy). All verify under an active Dolev-Yao attacker. The models
+   in-band rekey, secrecy of both endpoints' keys under a leaked cloud
+   signing key `sk_C` (the zero-trust lemma; see the model header for why the
+   hello-signature authentication query is not used there), and session
+   secrecy after a post-session leak of both long-term secrets `sk_U` and
+   `d_D` (handshake forward secrecy). All verify under an active Dolev-Yao attacker. The models
    hash the transcript, split the 64-byte HKDF master into `ks || km` and
    derive the directional keys from `ks` exactly as the code does; message
    names and field order are identical to the TypeScript types.

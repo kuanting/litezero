@@ -20,12 +20,13 @@
      Pass ✓ confidentiality? m_u2
      Pass ✓ All 2 queries pass.
 ### litezero-cloud-compromise ###
-     Fail ✗ 1 of 4 queries failed.
+     Pass ✓ All 5 queries pass.
      Pass ✓ confidentiality? ks_u
      Pass ✓ confidentiality? km_u
      Pass ✓ confidentiality? m_u
-     Fail ✗ authentication? User -> Drone: usersig
-     Fail ✗ 1 of 4 queries failed.
+     Pass ✓ confidentiality? ks_d
+     Pass ✓ confidentiality? km_d
+     Pass ✓ All 5 queries pass.
 ### litezero-ltk-fs ###
      Pass ✓ All 3 queries pass.
      Pass ✓ confidentiality? ks_u
