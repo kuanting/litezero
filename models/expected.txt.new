@@ -1,21 +1,21 @@
 ### litezero-auth ###
-│  All 2 queries pass | 5467 deductions | 00:02:14                             │[K
+     Pass ✓ All 2 queries pass.
      Pass ✓ authentication? User -> Drone: usersig
      Pass ✓ authentication? User -> Cloud: authsig
      Pass ✓ All 2 queries pass.
 ### litezero-secrecy ###
-│  All 4 queries pass | 6407 deductions | 00:08:59                             │[K
+     Pass ✓ All 4 queries pass.
      Pass ✓ confidentiality? ks_u
      Pass ✓ confidentiality? km_u
      Pass ✓ confidentiality? m_u
      Pass ✓ authentication? User -> Drone: macu
      Pass ✓ All 4 queries pass.
 ### litezero-kci ###
-│  All 1 queries pass | 6380 deductions | 00:05:34                             │[K
+     Pass ✓ All 1 queries pass.
      Pass ✓ authentication? Drone -> User: macd
      Pass ✓ All 1 queries pass.
 ### litezero-fs ###
-│  All 2 queries pass | 8276 deductions | 00:14:13                             │[K
+     Pass ✓ All 2 queries pass.
      Pass ✓ confidentiality? ku2_u
      Pass ✓ confidentiality? m_u2
      Pass ✓ All 2 queries pass.
@@ -27,7 +27,7 @@
      Fail ✗ authentication? User -> Drone: usersig
      Fail ✗ 1 of 4 queries failed.
 ### litezero-ltk-fs ###
-│  All 3 queries pass | 6426 deductions | 00:10:27                             │[K
+     Pass ✓ All 3 queries pass.
      Pass ✓ confidentiality? ks_u
      Pass ✓ confidentiality? ku_u
      Pass ✓ confidentiality? m_u

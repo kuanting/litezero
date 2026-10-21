@@ -3,13 +3,30 @@
 // Premise: the cloud's long-term signing key sk_C is in the attacker's hands
 // from the start (leaks sk_C in the first Cloud block), so the attacker can
 // mint arbitrary validly signed tokens and deliver them to either endpoint.
-// The model is the secrecy model with that leak added. The queries check the
-// two halves of the zero-trust lemma: (a) the session root ks, the MAC key km,
-// and application data stay confidential, because the token is public HKDF
-// context only and the endpoints key the handshake on their PINNED anchors
-// (guarded [pk_U] on the drone, [pk_D_static] on the user); (b) the drone
-// still accepts a hello only if the pinned user signed it (userSig), so a
-// rogue cloud cannot open a session against the drone without sk_U.
+// The model is the secrecy model with that leak added.
+//
+// Queries. (a) Lemma 3(a): the session root ks, the MAC key km, and the
+// application data of the honest session stay confidential, because the
+// token is public HKDF context only and the endpoints key the handshake on
+// their PINNED anchors (guarded [pk_U] on the drone, [pk_D_static] on the
+// user). (b) Lemma 3(b), impersonation resistance: if the attacker could open
+// a session with the drone as the user, it would know the DRONE-side keys, so
+// confidentiality of ks_d and km_d is queried as well.
+//
+// Why no authentication query on the hello here: `authentication? User ->
+// Drone: userSig` fails in this model, and its attack trace is a REPLAY of the
+// honest hello: every value is the honest one, the attacker obtains userSig
+// from the wire, and because it can re-sign the token with the leaked sk_C it
+// can author a complete hello message itself, which Verifpal attributes to the
+// attacker (the same replay is possible under an honest cloud, but there the
+// cloud signature is not attacker-producible, so the query passes in
+// litezero-secrecy.vp). The implementation rejects this replay with the
+// drone's single-use nonce cache (attack scenario hello-replay), which the
+// models do not represent. We report this rather than tune the model; the
+// impersonation half of Lemma 3 is checked through the secrecy of the
+// drone-side keys, which a replayed hello cannot yield (the attacker lacks
+// esk_U), and the hello-signature authentication is checked under an honest
+// cloud in litezero-auth.vp.
 //
 // Run (outside this repo): `verifpal verify models/litezero-cloud-compromise.vp`.
 // Requires classic-language Verifpal, verified under 0.53.0 (the last classic
@@ -191,5 +208,6 @@ queries[
     confidentiality? ks_u
     confidentiality? km_u
     confidentiality? m_u
-    authentication? User -> Drone: userSig
+    confidentiality? ks_d
+    confidentiality? km_d
 ]

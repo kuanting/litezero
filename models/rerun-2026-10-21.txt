@@ -10,3 +10,46 @@ unknown | host: 13th Gen Intel(R) Core(TM) i9-13900 | threads: 32
 #   1dccb255ace5f34741f12e5cc2c7d9c7497427ae5006d7d870ccebeddc772933  models/litezero-cloud-compromise.vp
 #   5b533fa9f75e77a033b6b4bc3423e9e90ed9541ffe2e635693fb1c75b8b00b22  models/litezero-ltk-fs.vp
 # wall-clock per model (includes process start and log I/O):
+#   MODEL auth rc=0 wall=2m02s pass_lines=3 fail_lines=0
+#   MODEL secrecy rc=0 wall=6m55s pass_lines=5 fail_lines=0
+#   MODEL kci rc=0 wall=5m10s pass_lines=2 fail_lines=0
+#   MODEL fs rc=0 wall=21m39s pass_lines=3 fail_lines=0
+#   MODEL cloud-compromise rc=0 wall=12m12s pass_lines=3 fail_lines=2
+#   MODEL ltk-fs rc=0 wall=9m42s pass_lines=4 fail_lines=0
+# finished: 2026-10-21T11:39:44+08:00
+# Excerpt below: summary box + Pass/Fail lines per model (same filter as models/expected.txt).
+### litezero-auth ###
+     Pass ✓ All 2 queries pass.
+     Pass ✓ authentication? User -> Drone: usersig
+     Pass ✓ authentication? User -> Cloud: authsig
+     Pass ✓ All 2 queries pass.
+### litezero-secrecy ###
+     Pass ✓ All 4 queries pass.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? km_u
+     Pass ✓ confidentiality? m_u
+     Pass ✓ authentication? User -> Drone: macu
+     Pass ✓ All 4 queries pass.
+### litezero-kci ###
+     Pass ✓ All 1 queries pass.
+     Pass ✓ authentication? Drone -> User: macd
+     Pass ✓ All 1 queries pass.
+### litezero-fs ###
+     Pass ✓ All 2 queries pass.
+     Pass ✓ confidentiality? ku2_u
+     Pass ✓ confidentiality? m_u2
+     Pass ✓ All 2 queries pass.
+### litezero-cloud-compromise ###
+     Fail ✗ 1 of 4 queries failed.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? km_u
+     Pass ✓ confidentiality? m_u
+     Fail ✗ authentication? User -> Drone: usersig
+     Fail ✗ 1 of 4 queries failed.
+### litezero-ltk-fs ###
+     Pass ✓ All 3 queries pass.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? ku_u
+     Pass ✓ confidentiality? m_u
+     Pass ✓ All 3 queries pass.
+ALL_DONE

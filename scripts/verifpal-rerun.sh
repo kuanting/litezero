@@ -19,7 +19,7 @@ MODELS=("$@")
 [ ${#MODELS[@]} -eq 0 ] && MODELS=(auth secrecy kci fs cloud-compromise ltk-fs)
 STAMP=$(date +%Y-%m-%d)
 LOGDIR=models/rerun-logs; mkdir -p "$LOGDIR"
-REC="models/rerun-$STAMP.txt"
+REC="models/rerun-$STAMP${RERUN_TAG:+-$RERUN_TAG}.txt"
 EXP="models/expected.txt.new"
 
 {
