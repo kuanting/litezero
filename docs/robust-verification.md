@@ -29,8 +29,8 @@ The v1 verification stack had three quiet holes:
 ### 2.1 Machine-checked symbolic models
 Four Verifpal models under [`models/`](../models/) encode the v2 protocol —
 two-branch ECDH with `ikm = (e_D · E_U) ∥ (d_D · E_U)`, drone-verified
-`σ_U^hello` over `(tok ∥ E_U ∥ n_U)`, cloud-signed token binding `pk_U` and
-`P_D`, and the transcript-bound key schedule
+`σ_U^hello` over `(tok ∥ E_U ∥ n_U)`, cloud-signed token binding `P_D` (and
+no user key; the drone uses its pinned `pk_U`), and the transcript-bound key schedule
 (`HKDF info = master-label ∥ transcript`, added in the 2026-09 major
 revision) — under an active Dolev–Yao attacker. Eight queries in total:
 

@@ -49,12 +49,12 @@ const QD = Buffer.concat([Buffer.from([4]), randomBytes(64)]);
 const sigC = randomBytes(70), sigU = randomBytes(71);
 const token = {
   userId: uid, droneId: did, nonceU: nU.toString("base64"), iat: ts, exp: ts + 30000,
-  policy: { scope: ["control", "telemetry"] }, userVerifyKeyJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+  policy: { scope: ["control", "telemetry"] },
   dronePubKey: QD.toString("base64"),
 };
 const tokenBytes = canonicalToken(token);
 expect("token canonical key order", JSON.stringify(Object.keys(JSON.parse(tokenBytes.toString("utf8")))) ===
-  JSON.stringify(["droneId", "dronePubKey", "exp", "iat", "nonceU", "policy", "userId", "userVerifyKeyJwk"]));
+  JSON.stringify(["droneId", "dronePubKey", "exp", "iat", "nonceU", "policy", "userId"]));
 
 expect("authorize digest", authorizeDigest(uid, did, nU.toString("base64"), ts).equals(
   sha(B(L.authorize_digest), B(`${uid}|${did}|${nU.toString("base64")}|${ts}`))));

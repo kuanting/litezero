@@ -26,7 +26,6 @@ export function canonicalToken(t: AuthToken): Buffer {
     nonceU: t.nonceU,
     policy: t.policy,
     userId: t.userId,
-    userVerifyKeyJwk: t.userVerifyKeyJwk,
   };
   return Buffer.from(JSON.stringify(obj), "utf8");
 }

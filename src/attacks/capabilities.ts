@@ -329,9 +329,9 @@ export const EXPECTED_DEFENSES: ExpectedDefense[] = [
     capabilities: ["leak_sk_C", "tamper_transit"],
     goal: "G2_mutual_auth",
     rationale:
-      "Stolen sk_C lets the attacker mint any token (even one advertising its " +
-      "own pk_U), but the drone checks sigma_U against the PINNED user key, " +
-      "not the token's key, so without sk_U no forged hello is accepted.",
+      "Stolen sk_C lets the attacker mint any token (for any userId), but the " +
+      "token carries no user key and the drone checks sigma_U against the " +
+      "PINNED user key, so without sk_U no forged hello is accepted.",
   },
   {
     capabilities: ["leak_cloud_db", "observe_transit"],

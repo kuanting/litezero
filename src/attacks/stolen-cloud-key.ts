@@ -7,9 +7,13 @@
 //
 // Defense (Option A — keys PINNED at provisioning, independent of the cloud):
 //   (a) The drone verifies sigma_U against the USER key it was provisioned
-//       with, not against authToken.userVerifyKeyJwk. A forged token that
-//       advertises the attacker's own pk_U is therefore rejected: the attacker
-//       lacks the real sk_U and cannot produce a sigma_U the pinned key accepts.
+//       with for the token's userId; the token carries no user key at all. A
+//       forged token for a real user, with a hello signed by the attacker's
+//       own sk_U', is therefore rejected: the attacker lacks the real sk_U and
+//       cannot produce a sigma_U the pinned key accepts.
+//   (c) A forged token for a FICTITIOUS user U' (attacker-chosen userId',
+//       hello signed with the attacker's sk_U') is rejected because the drone
+//       holds no pinned key for userId'.
 //   (b) The user uses the drone's P_D PINNED at provisioning (verified offline
 //       against the owner trust anchor), and rejects a token whose
 //       dronePubKey disagrees. A forged token that substitutes Q_D' is caught.
@@ -19,8 +23,8 @@
 //
 // NOTE: an earlier version of this test BUILT the rogue-substitution token and
 // then discarded it with `void`, asserting only the weaker "honest rogue"
-// (real pk_U, no sk_U) case. That masked the real gap. Both substitution
-// directions are now exercised live and must be rejected.
+// (real pk_U, no sk_U) case. That masked the real gap. All three forgeries
+// are now exercised live and must be rejected.
 
 import { bootstrap } from "../scenarios/bootstrap.ts";
 import { runUserHandshake } from "../services/user.ts";
@@ -64,12 +68,11 @@ export async function attackStolenCloudKey(): Promise<AttackResult> {
   const h = await bootstrap();
   const stolen = h.cloud.cloudKey; // attacker exfiltrated sk_C
   const realDronePub = h.cloud.drones.get(h.droneId)!.pubKey;
-  const realUserVk = h.cloud.users.get(h.userIdentity.userId)!.verifyKeyJwk;
   const ttl = () => ({ iat: Date.now(), exp: Date.now() + 30_000 });
 
   // ---- (a) user-key substitution: try to COMMAND the drone -----------------
-  // Attacker mints a token advertising its OWN pk_U and signs the hello with
-  // the matching sk_U'. A naive (Option B) drone that trusted the token's key
+  // Attacker mints a token for the real userId and signs the hello with its
+  // OWN sk_U'. A naive drone that took the user key from the cloud's grant
   // would accept. The pinned-user-key drone must reject. The token echoes the
   // request's nonceU, so the hello passes cloud-sig, expiry, droneId, nonce-
   // desync and single-use checks and fails SPECIFICALLY at the pinned-user-key
@@ -95,7 +98,6 @@ export async function attackStolenCloudKey(): Promise<AttackResult> {
           nonceU, // echo the caller's fresh nonce → passes the desync guard
           ...ttl(),
           policy: { scope: ["control", "telemetry"] },
-          userVerifyKeyJwk: exportPublicJwk(fakeUser.publicKey), // ROGUE substitution
           dronePubKey: realDronePub,
         }),
         stolen.privateKey,
@@ -129,7 +131,6 @@ export async function attackStolenCloudKey(): Promise<AttackResult> {
           nonceU, // echo the caller's fresh nonce → token is well-formed
           ...ttl(),
           policy: { scope: ["control", "telemetry"] },
-          userVerifyKeyJwk: realUserVk,
           dronePubKey: rogueDronePub, // ROGUE substitution
         }),
         stolen.privateKey,
@@ -145,14 +146,51 @@ export async function attackStolenCloudKey(): Promise<AttackResult> {
   // specific rejection reason so an earlier unrelated abort cannot pass as it.
   const defendedB = errB !== null && /pinned P_D|drone pubkey mismatch/.test(errB);
 
+  // ---- (c) fictitious user: try to COMMAND the drone as a made-up U' -------
+  // Attacker invents userId', mints a cloud-signed token for it and signs the
+  // hello with its own sk_U'. Both signatures are internally consistent, but
+  // the drone has no pinned key for userId' and must reject.
+  const fictitiousId = "mallory-fictitious-user";
+  let errC: string | null = null;
+  try {
+    const s = await runUserHandshake({
+      identity: {
+        userId: fictitiousId,
+        signingKey: fakeUser.privateKey,
+        pinnedDrones: h.userIdentity.pinnedDrones,
+        cloudVerifyKey: stolen.publicKey,
+      },
+      droneId: h.droneId,
+      cloud: rogueCloud(
+        (nonceU) => ({
+          userId: fictitiousId,
+          droneId: h.droneId,
+          nonceU,
+          ...ttl(),
+          policy: { scope: ["control", "telemetry"] },
+          dronePubKey: realDronePub,
+        }),
+        stolen.privateKey,
+        stolen.publicKey,
+      ),
+      link: h.connectToDrone(),
+    });
+    s.close();
+  } catch (e) {
+    errC = (e as Error).message;
+  }
+  const defendedC = errC !== null && /not provisioned as an authorized user/.test(errC);
+
   await h.shutdown();
-  const defended = defendedA && defendedB;
+  const defended = defendedA && defendedB && defendedC;
   return {
     name: "stolen sk_C: forged token cannot command or substitute a drone",
     defended,
     detail: defended
-      ? `drone rejected forged pk_U (${errA}); user rejected forged P_D (${errB})`
-      : `Option A FAILED — pk_U-substitution: ${defendedA ? "ok" : `accepted (${errA})`}; ` +
-        `P_D-substitution: ${defendedB ? "ok" : `accepted (${errB})`}`,
+      ? `drone rejected attacker-signed hello for a real user (${errA}); ` +
+        `user rejected forged P_D (${errB}); drone rejected fictitious user (${errC})`
+      : `Option A FAILED — attacker-signed hello: ${defendedA ? "ok" : `accepted (${errA})`}; ` +
+        `P_D-substitution: ${defendedB ? "ok" : `accepted (${errB})`}; ` +
+        `fictitious user: ${defendedC ? "ok" : `accepted (${errC})`}`,
   };
 }

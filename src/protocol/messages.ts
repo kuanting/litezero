@@ -47,14 +47,9 @@ export interface AuthToken {
   policy: {
     scope: string[];
   };
-  /**
-   * User's ECDSA verify key, copied into the token by the cloud as an
-   * AUTHORIZATION-layer convenience. NOT the authentication root: under
-   * Option A the drone verifies sigma_U against the user key it was PINNED
-   * with at provisioning, so a stolen sk_C cannot substitute the attacker's
-   * own pk_U here and command the drone.
-   */
-  userVerifyKeyJwk: unknown;
+  // The token carries NO user verify key. The drone authenticates the user
+  // only against the key it was PINNED with at provisioning (Option A), looked
+  // up by userId, so a stolen sk_C has no key field to substitute.
   /**
    * Drone's long-term ECDH public point P_D = d_D * G. Travels in the token as
    * a convenience, but the user authenticates P_D against the value it PINNED
@@ -91,8 +86,8 @@ export interface HandshakeHello {
   /**
    * User's proof-of-possession signature: ECDSA_{sk_U}(H("lz/hello/v1" ||
    * canonicalToken(authToken) || userPub || nonceU)). The drone verifies this
-   * against the user key it was PINNED with at provisioning (Option A), not
-   * against authToken.userVerifyKeyJwk, before computing any keys. So even an
+   * against the user key it was PINNED with at provisioning (Option A; the
+   * token carries no user key), before computing any keys. So even an
    * attacker who steals sk_C and mints tokens at will cannot produce a hello
    * the drone accepts without also holding the real sk_U.
    */

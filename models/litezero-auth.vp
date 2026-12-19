@@ -38,18 +38,17 @@ principal Cloud[
     knows public uid, did, ts, authz_label
     _ = SIGNVERIF(pk_U, HASH(authz_label, uid, did, nonceU, ts), authSig)?
     generates iat, exp
-    token = CONCAT(CONCAT(uid, did, nonceU, iat, exp), pk_U, pk_D_static)
+    token = CONCAT(CONCAT(uid, did, nonceU, iat, exp), pk_D_static)
     sigC = SIGN(sk_C, token)
 ]
 Cloud -> User: token, sigC
 principal User[
     _ = SIGNVERIF(pk_C, token, sigC)?
-    t_core, t_pkU, t_pkD = SPLIT(token)
+    t_core, t_pkD = SPLIT(token)
     t_uid, t_did, t_nonce, t_iat, t_exp = SPLIT(t_core)
     _ = ASSERT(t_uid, uid)?
     _ = ASSERT(t_did, did)?
     _ = ASSERT(t_nonce, nonceU)?
-    _ = ASSERT(t_pkU, pk_U)?
     _ = ASSERT(t_pkD, pk_D_static)?
     hello_digest = HASH(token, epk_U, nonceU)
     userSig = SIGN(sk_U, hello_digest)
@@ -58,7 +57,7 @@ User -> Drone: token, sigC, epk_U, nonceU, userSig
 principal Drone[
     knows public uid, did
     _ = SIGNVERIF(pk_C, token, sigC)?
-    d_core, d_pkU, d_pkD = SPLIT(token)
+    d_core, d_pkD = SPLIT(token)
     d_uid, d_did, d_nonce, d_iat, d_exp = SPLIT(d_core)
     _ = ASSERT(d_did, did)?
     _ = ASSERT(d_nonce, nonceU)?

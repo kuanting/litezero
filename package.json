@@ -18,6 +18,7 @@
     "spec:check": "node --experimental-transform-types --no-warnings scripts/spec-check.ts",
     "spec:latex": "node --experimental-transform-types --no-warnings scripts/spec-check.ts --latex",
     "bench": "node --experimental-transform-types --no-warnings scripts/bench.ts",
+    "e2e": "node --experimental-transform-types --no-warnings scripts/e2e-handshake.ts",
     "bench:wire": "node --experimental-transform-types --no-warnings scripts/bench-wire.ts",
     "bench:bun": "bun scripts/bench.ts",
     "puf:characterize": "node --experimental-transform-types --no-warnings scripts/puf-characterize.ts",

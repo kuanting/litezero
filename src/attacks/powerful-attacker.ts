@@ -34,7 +34,6 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
   const h = await bootstrap();
 
   // Capability: leak_cloud_db — attacker reads every public record.
-  const realUser = h.cloud.users.get(h.userIdentity.userId)!;
   const realDrone = h.cloud.drones.get(h.droneId)!;
 
   // Capability: leak_sk_C — attacker forges cloud signatures.
@@ -80,8 +79,8 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
     // sigma_U unchanged — covers old E_U / n_U.
   };
 
-  // Strategy B: mint a fresh rogue token with stolen sk_C binding the
-  // real user's pk_U, then try to sign sigma_U with a RANDOM key.
+  // Strategy B: mint a fresh rogue token with stolen sk_C for the real
+  // userId, then try to sign sigma_U with a RANDOM key.
   const rogueToken: AuthToken = {
     userId: h.userIdentity.userId,
     droneId: h.droneId,
@@ -89,7 +88,6 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
     iat: Date.now(),
     exp: Date.now() + 30_000,
     policy: { scope: ["control", "telemetry"] },
-    userVerifyKeyJwk: realUser.verifyKeyJwk,
     dronePubKey: realDrone.pubKey,
   };
   const rogueCloudSig = signEcdsa(
@@ -113,19 +111,15 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
     userSig: randBytes(64).toString("base64"), // bogus sigma_U
   };
 
-  // Strategy C: mint a rogue token with attacker's OWN pk_U (substitute
-  // userVerifyKey), sign sigma_U with matching sk_U. The drone verifies
-  // sigma_U successfully, so reaches key derivation. BUT: the session
-  // opens against a user identity that is NOT alice. The drone's
-  // policy layer (in a real deployment) would have a paired user record
-  // that would reject this at the owner-policy step. We test whether
-  // the drone accepts such a hello; if yes, mutual auth G2 technically
-  // "breaks" but the owner-policy layer is supposed to catch it in
-  // production. This scenario records that nuance.
+  // Strategy C: mint a rogue token for a FICTITIOUS user (attacker-chosen
+  // userId) and sign sigma_U with the attacker's own sk_U'. Both signatures
+  // are internally consistent, but the drone holds no pinned key for that
+  // userId and must reject before any key derivation.
   const fakeUser = generateSigningKey();
   const substitutedToken: AuthToken = {
     ...rogueToken,
-    userVerifyKeyJwk: exportPublicJwk(fakeUser.publicKey),
+    userId: "mallory-fictitious-user",
+    nonceU: randBytes(16).toString("base64"),
   };
   const substitutedCloudSig = signEcdsa(
     stolenCloudKey.privateKey,
@@ -183,9 +177,10 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
   //  B defended iff drone rejects at sigma_U (random sig).
   //  C defended iff drone rejects the substituted user key: under Option A
   //    the drone verifies sigma_U against the user verify key pinned at
-  //    provisioning, NOT against the token's userVerifyKeyJwk, so a rogue
-  //    token carrying pk_U'=attacker fails even though sigma_U verifies
-  //    under pk_U'. A stolen sk_C is an authorization-only capability.
+  //    provisioning for the token's userId (the token carries no user key),
+  //    so a rogue token for a fictitious user fails even though sigma_U
+  //    verifies under the attacker's pk_U'. A stolen sk_C is an
+  //    authorization-only capability.
   // Score on the security outcome (no session opened) rather than a specific
   // abort string. Each strategy is refused for a legitimate reason — A by the
   // hello/token nonce binding or sigma_U, B by the random-signature check, C by
@@ -199,7 +194,7 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
   const detail =
     `A[tampered-replay]=${rA ?? "accepted"}; ` +
     `B[rogue-token-random-sig]=${rB ?? "accepted"}; ` +
-    `C[substituted-pk_U, sigma_U valid]=${rC ?? "accepted"} ` +
+    `C[fictitious-user, sigma_U valid under attacker key]=${rC ?? "accepted"} ` +
     `(rejected by the provisioning-pinned user verify key)`;
 
   return {

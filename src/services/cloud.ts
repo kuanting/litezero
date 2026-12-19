@@ -91,14 +91,14 @@ export class CloudService {
     const now = Date.now();
     if (Math.abs(now - req.ts) > 10_000) throw new Error("request clock skew too large");
 
-    // The token carries userVerifyKeyJwk and dronePubKey as an AUTHORIZATION-
-    // LAYER convenience (so the cloud's own records travel with the grant).
-    // They are NOT the authentication roots: under Option A the drone verifies
-    // sigma_U against the user key it was PINNED with at provisioning, and the
-    // user uses the drone's P_D PINNED against the offline owner anchor.
+    // The token names the user by userId only and carries no user key: the
+    // drone verifies sigma_U against the user key it was PINNED with at
+    // provisioning (Option A). It carries dronePubKey so the user can
+    // cross-check the grant against the P_D it PINNED under the offline owner
+    // anchor. Neither endpoint takes an authentication root from the token.
     // This matters because the cloud is only honest-but-vulnerable: a stolen
-    // sk_C lets an attacker mint a token advertising its own pk_U or a bogus
-    // P_D, but the pinned keys on the endpoints reject both. The cloud thus
+    // sk_C lets an attacker mint a token for any userId or with a bogus P_D,
+    // but the pinned keys on the endpoints reject both. The cloud thus
     // controls *authorization* (who may fly, for how long), never *identity*.
     const token: AuthToken = {
       userId: req.userId,
@@ -107,7 +107,6 @@ export class CloudService {
       iat: now,
       exp: now + AUTH_TOKEN_TTL_MS,
       policy: { scope: ["control", "telemetry"] },
-      userVerifyKeyJwk: user.verifyKeyJwk,
       dronePubKey: drone.pubKey,
     };
     const sig = signEcdsa(this.cloudKey.privateKey, canonicalToken(token));

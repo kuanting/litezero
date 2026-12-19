@@ -56,11 +56,11 @@ export interface DroneConfig {
   /**
    * Authorized-user verify keys, PINNED on the drone by the offline owner at provisioning
    * (Option A). The drone verifies the user's hello signature sigma_U against
-   * the pinned key for the token's userId — NOT against
-   * authToken.userVerifyKeyJwk. This is what makes a stolen sk_C insufficient
-   * to command the drone: an attacker who forges a cloud token can advertise
-   * its own pk_U inside it, but the drone ignores the token's key and checks
-   * the pinned one, so the attacker must also hold the real sk_U.
+   * the pinned key for the token's userId; the token carries no user key.
+   * This is what makes a stolen sk_C insufficient to command the drone: an
+   * attacker who forges a cloud token can name any userId, but the drone
+   * checks the key pinned for that userId, so the attacker must also hold
+   * the real sk_U.
    *
    * Mutable so the owner can re-provision (rotate) a user key after a
    * user-key compromise; see the post-compromise scenario.
@@ -309,14 +309,13 @@ class DroneSession {
     }
 
     // Step 2: verify the user's PoP signature sigma_U over (tok || E_U || n_U)
-    // against the PINNED user key for this userId (Option A). We deliberately
-    // do NOT trust authToken.userVerifyKeyJwk for authentication: under a
-    // stolen sk_C, an attacker can mint a cloud-signed token that advertises
-    // its own pk_U. Pinning the user key at provisioning means the drone
+    // against the PINNED user key for this userId (Option A). The token
+    // carries no user key: under a stolen sk_C an attacker can mint a
+    // cloud-signed token for any userId, so a key taken from the token would
+    // prove nothing. Pinning the user key at provisioning means the drone
     // checks sigma_U against the key it was provisioned with, so the attacker
     // must also hold the real sk_U — a cloud-key compromise alone cannot
-    // command the drone. (The token's userVerifyKeyJwk is now only an
-    // authorization-layer convenience for the cloud's own records.)
+    // command the drone.
     const pinnedKey = this.cfg.authorizedUserKeys.get(msg.authToken.userId);
     if (!pinnedKey) {
       return this.abort("user not provisioned as an authorized user of this drone");

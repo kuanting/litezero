@@ -1,0 +1,56 @@
+# Verifpal rerun of the LiteZero models (sequential, one model at a time, timeout 3h each)
+# verifpal: Verifpal 0.53.0
+unknown | host: 13th Gen Intel(R) Core(TM) i9-13900 | threads: 32
+# started: 2026-12-10T16:13:42+08:00
+# model file hashes (sha256):
+#   8b8ba4cbaeb850d685eadde864da37d2f7f7f40532b8d1941e2db8924d0139a0  models/litezero-auth.vp
+#   dcc9de5f9771064a1239a77be5e55805493ef6cc7eb27ff9169ac6e49f81c020  models/litezero-secrecy.vp
+#   d06a0221aa80d0f00634da3f33074e68bf3ea08bbacb13a05088d9c08ee46c8c  models/litezero-kci.vp
+#   8ee84b751740301334c6033422e07066f2080b2bf713dc225b73f5db1291f358  models/litezero-fs.vp
+#   fa10e4798980dd88926618466e9b37563ade16dedb4f0f763d402e7bfd5c97d4  models/litezero-cloud-compromise.vp
+#   6c0cfd6d908833efb84cb5432fa9e3eb03bb1fa9e461d1037b1abbd1a8a30ed6  models/litezero-ltk-fs.vp
+# wall-clock per model (includes process start and log I/O):
+#   MODEL auth rc=0 wall=1m21s pass_lines=3 fail_lines=0
+#   MODEL secrecy rc=0 wall=5m36s pass_lines=5 fail_lines=0
+#   MODEL kci rc=0 wall=4m09s pass_lines=2 fail_lines=0
+#   MODEL fs rc=0 wall=11m55s pass_lines=3 fail_lines=0
+#   MODEL cloud-compromise rc=0 wall=9m05s pass_lines=6 fail_lines=0
+#   MODEL ltk-fs rc=0 wall=5m54s pass_lines=4 fail_lines=0
+# finished: 2026-12-10T16:51:42+08:00
+# Excerpt below: summary box + Pass/Fail lines per model (same filter as models/expected.txt).
+### litezero-auth ###
+     Pass ✓ All 2 queries pass.
+     Pass ✓ authentication? User -> Drone: usersig
+     Pass ✓ authentication? User -> Cloud: authsig
+     Pass ✓ All 2 queries pass.
+### litezero-secrecy ###
+     Pass ✓ All 4 queries pass.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? km_u
+     Pass ✓ confidentiality? m_u
+     Pass ✓ authentication? User -> Drone: macu
+     Pass ✓ All 4 queries pass.
+### litezero-kci ###
+     Pass ✓ All 1 queries pass.
+     Pass ✓ authentication? Drone -> User: macd
+     Pass ✓ All 1 queries pass.
+### litezero-fs ###
+     Pass ✓ All 2 queries pass.
+     Pass ✓ confidentiality? ku2_u
+     Pass ✓ confidentiality? m_u2
+     Pass ✓ All 2 queries pass.
+### litezero-cloud-compromise ###
+     Pass ✓ All 5 queries pass.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? km_u
+     Pass ✓ confidentiality? m_u
+     Pass ✓ confidentiality? ks_d
+     Pass ✓ confidentiality? km_d
+     Pass ✓ All 5 queries pass.
+### litezero-ltk-fs ###
+     Pass ✓ All 3 queries pass.
+     Pass ✓ confidentiality? ks_u
+     Pass ✓ confidentiality? ku_u
+     Pass ✓ confidentiality? m_u
+     Pass ✓ All 3 queries pass.
+ALL_DONE

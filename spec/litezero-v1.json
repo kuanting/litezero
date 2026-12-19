@@ -36,7 +36,7 @@
     "hello": "SHA-256( \"lz/hello/v1\" || tokenBytes || E_U || nonceU )  -- signed by sk_U (message 3), verified against the pinned vk_U",
     "drone_identity": "SHA-256( \"lz/drone-id/v1\" || droneId || Q_D )  -- signed by the offline owner key at enrollment",
     "policy": "SHA-256( \"lz/policy/v1\" || droneId || scope.join(',') || ts )  -- signed by sk_C",
-    "token": "ECDSA_{sk_C}( tokenBytes ) with no label; tokenBytes = canonical JSON with keys in the order droneId, dronePubKey, exp, iat, nonceU, policy, userId, userVerifyKeyJwk",
+    "token": "ECDSA_{sk_C}( tokenBytes ) with no label; tokenBytes = canonical JSON with keys in the order droneId, dronePubKey, exp, iat, nonceU, policy, userId",
     "transcript": "SHA-256( tokenBytes || sigma_C || E_U || nonceU || sigma_U || E_D || nonceD )  -- plain concatenation, all fields fixed-length except tokenBytes and the DER signatures, which are self-delimiting"
   },
   "key_schedule": {
@@ -88,7 +88,6 @@
   "token_fields": [
     { "name": "userId", "type": "string" }, { "name": "droneId", "type": "string" }, { "name": "nonceU", "bytes": 16 },
     { "name": "iat", "bytes": 8 }, { "name": "exp", "bytes": 8 }, { "name": "policy", "type": "string", "note": "scope list" },
-    { "name": "userVerifyKeyJwk", "bytes": "point", "note": "convenience copy of vk_U; the drone verifies against its pinned key" },
     { "name": "dronePubKey", "bytes": "point", "note": "convenience copy of Q_D; the user uses its pinned key and cross-checks" }
   ]
 }

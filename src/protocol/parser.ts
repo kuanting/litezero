@@ -46,7 +46,6 @@ const TOKEN_KEYS = [
   "iat",
   "exp",
   "policy",
-  "userVerifyKeyJwk",
   "dronePubKey",
 ] as const;
 
@@ -90,8 +89,6 @@ function isAuthToken(x: unknown): x is AuthToken {
     typeof t.iat === "number" &&
     typeof t.exp === "number" &&
     typeof t.policy === "object" && t.policy !== null &&
-    // userVerifyKeyJwk must be present (object); we check structure on import.
-    typeof t.userVerifyKeyJwk === "object" && t.userVerifyKeyJwk !== null &&
     // dronePubKey must be a 65-byte point. Note: it is the user's owner-PINNED
     // P_D (cross-checked against this field), not the token copy alone, that
     // authenticates the drone's static key under Option A.
