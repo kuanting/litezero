@@ -6,7 +6,9 @@ up one LiteZero AKE handshake. It answers the reviewers' request for on-target
 numbers; the TypeScript simulator in this repository measures protocol
 behaviour, not hardware cost.
 
-Target: AMD Zynq UltraScale+ ZCU104 (quad Cortex-A53, PetaLinux 2022.2,
+Target: AMD Zynq UltraScale+ ZCU104 or ZCU102 (same quad Cortex-A53 processing
+system; name the results folder after the board you ran on, for example
+`results/zcu102/`, and pass it to `npm run on-target:ingest`; PetaLinux 2022.2,
 OpenSSL 3.0.2). The harness runs on any Linux with OpenSSL >= 3.0 and is
 validated on x86-64 as well, so a workstation can be used for a dry run.
 

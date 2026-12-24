@@ -4,7 +4,7 @@
 
 Reference implementation, attack battery, and verification artifacts for the paper
 
-> **"LiteZero: A Provably Secure Hardware-Anchored AKE for MAVLink-Based Zero-Trust Internet of Drones"**
+> **"LiteZero: A Provably Secure PUF-Sealed AKE for Zero-Trust Internet of Drones"**
 > Kuan-Ting Lai, *submitted to IEEE Internet of Things Journal*, 2026.
 
 LiteZero is a lightweight three-party authenticated key exchange (AKE) for the
@@ -70,7 +70,7 @@ npm run reproduce      # one command: re-runs every experiment in the paper, wri
 | `scripts/` | Entry points for every npm script, incl. `reproduce.sh` and the dead-secret lint |
 | `models/` | Six Verifpal symbolic models (authentication, secrecy, key-compromise impersonation, intra-session forward secrecy, cloud compromise, post-session long-term-key leak) with field names/order matching `src/protocol/messages.ts` |
 | `docs/` | `robust-verification.md` (verification methodology), `datasheet-audit.md` (20-row spec-vs-datasheet audit of every hardware claim) |
-| `tools/` | `mavlink_interop_check.py` — byte-level interop check against reference pymavlink; `on-target/` — C/OpenSSL benchmark + power sampler for the ZCU104 |
+| `tools/` | `mavlink_interop_check.py` — byte-level interop check against reference pymavlink; `on-target/` — C/OpenSSL benchmark + power sampler for the Zynq UltraScale+ board (ZCU104 or ZCU102) |
 
 ## All commands
 
@@ -83,7 +83,7 @@ npm run reproduce      # one command: re-runs every experiment in the paper, wri
 | `npm run bench:wire` | Message sizes (JSON as sent, binary and compact lower bounds), per-party operation counts (checked against the paper's table), and storage per party |
 | `npm run puf:characterize` | Simulated-PUF sweep: inter-/intra-device Hamming distance, false-rejection rate vs noise and voting depth (exact binomial + Monte Carlo), leakage budget, regeneration cost |
 | `npm run bch:test` | Self-test and timing of the BCH[511,259,30] encoder/decoder |
-| `npm run on-target:ingest` | Render the ZCU104 results from `tools/on-target/results/` into the paper's table |
+| `npm run on-target:ingest` | Render the board results from `tools/on-target/results/<board>/` into the paper's table |
 | `npm run demo` | Single-process happy path: enrollment, authorization, handshake, encrypted commands, in-band rekey/refresh/policy |
 | `npm run demo:ws` | Same flow over real HTTP (cloud, `:4000`) and WebSocket (drone, `:4100`) transports |
 | `npm run demo:mavlink` | A full GCS mission (ARM, TAKEOFF, GOTO, LAND) as genuine MAVLink v2 frames inside the AEAD session |
@@ -202,8 +202,8 @@ git config core.hooksPath .githooks
 ```bibtex
 @article{Lai2026LiteZero,
   author  = {Kuan-Ting Lai},
-  title   = {LiteZero: A Provably Secure Hardware-Anchored {AKE} for
-             {MAVLink}-Based Zero-Trust Internet of Drones},
+  title   = {LiteZero: A Provably Secure {PUF}-Sealed {AKE} for
+             Zero-Trust Internet of Drones},
   journal = {IEEE Internet of Things Journal},
   year    = {2026},
   note    = {Under review}

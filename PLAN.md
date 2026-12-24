@@ -1,9 +1,9 @@
 # LiteZero Simulation Plan
 
 Design document for the reference simulator of *"LiteZero: A Provably Secure
-Hardware-Anchored AKE for MAVLink-Based Zero-Trust Internet of Drones"* (Lai),
-the protocol-and-proof companion to the systems paper *"A Full-Stack Secure
-Internet-of-Drones System: FPGA-Based PUF Identity and Zero-Trust Cloud
+PUF-Sealed AKE for Zero-Trust Internet of Drones"* (Lai). The hardware platform
+is described in the earlier systems paper *"A Secure Internet-of-Drones System
+for BVLoS Flight: FPGA-Based PUF-Protected Identity and Zero-Trust Cloud
 Authorization"* (Lai, Zhong, Tsai). See `README.md` for usage; this file
 records the design, protocol diagram, and attack matrix.
 

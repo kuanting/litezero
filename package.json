@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "license": "CC-BY-NC-4.0",
-  "description": "Reference simulator and attack battery for LiteZero \u2014 a provably secure hardware-anchored AKE for MAVLink-based zero-trust Internet of Drones.",
+  "description": "Reference simulator and attack battery for LiteZero \u2014 a provably secure PUF-sealed AKE for zero-trust Internet of Drones.",
   "type": "module",
   "scripts": {
     "demo": "node --experimental-transform-types --no-warnings scripts/run-demo.ts",
