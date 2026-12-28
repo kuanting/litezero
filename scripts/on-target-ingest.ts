@@ -40,11 +40,14 @@ const LABELS: Array<[string, string]> = [
   ["sha256_512B", "SHA-256, 512 B"],
   ["aes_gcm_seal_16B", "AES-256-GCM seal, 16 B"],
   ["aes_gcm_open_16B", "AES-256-GCM open, 16 B"],
-  ["aes_gcm_seal_1KB", "AES-256-GCM seal, 1 KB"],
-  ["aes_gcm_open_1KB", "AES-256-GCM open, 1 KB"],
+  ["aes_gcm_seal_1KB", "AES-256-GCM seal, 1 KiB"],
+  ["aes_gcm_open_1KB", "AES-256-GCM open, 1 KiB"],
   ["puf_unseal_sw", "Two-level unseal (2 GCM opens, no PUF)"],
-  ["drone_stage", "Drone handshake stage (steps 7--14)"],
-  ["user_stage", "User handshake stage (steps 3--6, 15--16)"],
+  // The composites time the primitive mix of each side's handshake computation on
+  // fixtures prepared in advance (lz_bench.c): no PUF regeneration, parsing,
+  // policy or cache processing, or transport. They are not a run of the protocol.
+  ["drone_stage", "Drone-side composite workload"],
+  ["user_stage", "User-side composite workload"],
 ];
 const f = (x: number, d = 1) => x.toFixed(d);
 // Short forms for the running text; the full strings stay in out/on-target.json.

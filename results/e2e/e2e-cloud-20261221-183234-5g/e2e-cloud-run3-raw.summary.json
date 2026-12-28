@@ -1,0 +1,32 @@
+{
+  "source": "e2e-cloud-run3-raw.csv",
+  "link": "5G mobile (router tethered to a phone)",
+  "rows_total": 220,
+  "warmup_discarded": 20,
+  "failures_in_warmup": 0,
+  "failures_after_warmup": 0,
+  "handshake": {
+    "n": 200,
+    "median_ms": 122.709,
+    "p95_ms": 144.295,
+    "mean_ms": 123.686,
+    "min_ms": 100.432,
+    "max_ms": 165.966
+  },
+  "connect_plus_handshake": {
+    "n": 200,
+    "median_ms": 228.639,
+    "p95_ms": 257.237,
+    "mean_ms": 228.309,
+    "min_ms": 185.871,
+    "max_ms": 283.429
+  },
+  "connect": {
+    "n": 200,
+    "median_ms": 103.77,
+    "p95_ms": 123.555,
+    "mean_ms": 104.623,
+    "min_ms": 79.471,
+    "max_ms": 157.227
+  }
+}

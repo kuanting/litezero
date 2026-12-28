@@ -1,0 +1,16 @@
+{
+  "date_local": "20261221-183234",
+  "simulator_commit": "a4a03a15d9c194cc4fe967c38165dee5a9cc74ff",
+  "link_label": "5G mobile (router tethered to a phone)",
+  "topology": "user role on the lab PC; cloud role on the cloud VM (address removed); drone role on the board. user->cloud: SSH port forward from the PC to the VM. user->drone: SSH port forward from the PC to the VM, then the board's outbound SSH tunnel (dropbear) from the VM to the board. Tunnel overhead is inside the timed path.",
+  "drone_url": "ws://127.0.0.1:14100",
+  "handshakes_per_run": 220,
+  "warmup_discarded": 20,
+  "gap_ms": 200,
+  "runs": 3,
+  "reported_run": 1,
+  "clock_offset_vm_start_s": 0.512,
+  "clock_offset_board_start_s": 0.359,
+  "clock_offset_vm_end_s": 0.542,
+  "clock_offset_board_end_s": -0.086
+}

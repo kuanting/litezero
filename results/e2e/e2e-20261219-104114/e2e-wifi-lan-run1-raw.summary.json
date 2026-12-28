@@ -1,0 +1,32 @@
+{
+  "source": "e2e-wifi-lan-run1-raw.csv",
+  "link": "Wi-Fi + wired LAN",
+  "rows_total": 220,
+  "warmup_discarded": 20,
+  "failures_in_warmup": 0,
+  "failures_after_warmup": 0,
+  "handshake": {
+    "n": 200,
+    "median_ms": 12.715,
+    "p95_ms": 15.733,
+    "mean_ms": 12.776,
+    "min_ms": 10.292,
+    "max_ms": 31.439
+  },
+  "connect_plus_handshake": {
+    "n": 200,
+    "median_ms": 17.999,
+    "p95_ms": 24.21,
+    "mean_ms": 18.608,
+    "min_ms": 14.403,
+    "max_ms": 37.182
+  },
+  "connect": {
+    "n": 200,
+    "median_ms": 5.174,
+    "p95_ms": 8.36,
+    "mean_ms": 5.831,
+    "min_ms": 3.869,
+    "max_ms": 22.608
+  }
+}
