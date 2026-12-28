@@ -1,0 +1,15 @@
+On-target run of 28 Dec 2026 on a ZCU102 (PetaLinux 2022.2, one Cortex-A53 core at 1.2 GHz).
+
+results.csv, meta.json         run 1 of 3 with OpenSSL 3.5.5 (the reported run)
+power.csv, power-summary.json  10 s idle, then `lz_bench --loop 10000`; all monitored rails summed
+
+The board image ships OpenSSL 1.1.1 only, so the harness was cross-compiled and run against its
+own libcrypto.so.3 (build option (d) of ../../README.md). It was bound to CPU 1 with extra/pin.c,
+because the image has no taskset.
+
+extra/
+  openssl-3.5.5-results-run2.csv, -run3.csv   the two consistency runs
+  openssl-3.0.2-results-run1..3.csv, -meta-run1.json   the same protocol with OpenSSL 3.0.2
+  power-summary-ps-rails.json   second power pass, summing only the ten monitors on the PS side
+  BUILD-openssl-*.txt           toolchain, configure line, compile commands, section sizes
+  pin.c                         the CPU-affinity helper

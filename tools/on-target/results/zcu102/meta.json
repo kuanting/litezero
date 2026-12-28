@@ -1,0 +1,19 @@
+{
+  "openssl_version": "OpenSSL 3.5.5 27 Jan 2026",
+  "openssl_header_version": "OpenSSL 3.5.5 27 Jan 2026",
+  "uname": "Linux 5.15.36-xilinx-v2022.2 #1 SMP Mon Oct 3 07:50:07 UTC 2022 aarch64",
+  "cpu_model": "CPU part: 0xd03 (Cortex-A53)",
+  "board": "ZynqMP ZCU102 Rev1.0",
+  "nproc": 1,
+  "cpu_governor": "userspace",
+  "cpu_khz": 1199999,
+  "max_rss_kb": 6172,
+  "binary_bytes": 31416,
+  "libcrypto_path": "/home/petalinux/lz-ontarget/openssl-3.5.5/libcrypto.so.3",
+  "libcrypto_bytes": 6810088,
+  "compiler": "gcc 11.2.1 20220111",
+  "clock": "CLOCK_MONOTONIC_RAW",
+  "n": 1000,
+  "warmup": 10,
+  "date_utc": "2026-12-28T01:15:25Z"
+}

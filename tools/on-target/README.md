@@ -1,4 +1,4 @@
-# LiteZero on-target benchmark (ZCU104)
+# LiteZero on-target benchmark (ZCU102 / ZCU104)
 
 Self-contained harness that measures, on the drone's own processor, the
 latency, memory footprint and power of the cryptographic primitives that make
@@ -8,16 +8,20 @@ behaviour, not hardware cost.
 
 Target: AMD Zynq UltraScale+ ZCU104 or ZCU102 (same quad Cortex-A53 processing
 system; name the results folder after the board you ran on, for example
-`results/zcu102/`, and pass it to `npm run on-target:ingest`; PetaLinux 2022.2,
-OpenSSL 3.0.2). The harness runs on any Linux with OpenSSL >= 3.0 and is
-validated on x86-64 as well, so a workstation can be used for a dry run.
+`results/zcu102/`, and pass it to `npm run on-target:ingest`). The harness
+needs OpenSSL >= 3.0. The stock PetaLinux 2022.2 image ships OpenSSL 1.1.1
+(`/usr/lib/libcrypto.so.1.1`) and no compiler, so on that image the harness is
+cross-compiled and run against its own `libcrypto.so.3`; see build option (d),
+which is how the paper's numbers were taken. The harness runs on any Linux
+with OpenSSL >= 3.0 and is validated on x86-64 as well, so a workstation can
+be used for a dry run.
 
 | File | Purpose |
 | --- | --- |
 | `lz_bench.c` | single-file C11 benchmark, OpenSSL 3.0 EVP API only |
 | `Makefile` | native or PetaLinux-SDK cross build; `make size`, `make strip` |
 | `power-sample.sh` | samples the board's hwmon power rails around a `--loop` run |
-| `results/zcu104/` | where the files from the board go (created on copy-back) |
+| `results/<board>/` | where the files from the board go (created on copy-back); `results/zcu102/` holds the run reported in the paper |
 
 ## What is measured
 
@@ -69,11 +73,13 @@ decoded, plus `Hardware`/`model` if present), `board`
 
 Needs `gcc`, `make` and the OpenSSL 3 headers.
 
-- PetaLinux 2022.2 rootfs: enable `packagegroup-core-buildessential` and
+- PetaLinux rootfs: enable `packagegroup-core-buildessential` and
   `openssl-dev` in `petalinux-config -c rootfs` (Filesystem Packages), rebuild
-  the image. Check with `gcc --version` and `ls /usr/include/openssl/evp.h`.
-- Certified Ubuntu 22.04 for the ZCU104: `sudo apt install build-essential libssl-dev`
-  (OpenSSL 3.0.2, the same version PetaLinux 2022.2 ships).
+  the image. Check with `gcc --version` and that
+  `/usr/include/openssl/opensslv.h` reports 3.0 or later; PetaLinux 2022.2
+  provides OpenSSL 1.1.1, which is too old (use option (d)).
+- Certified Ubuntu 22.04 for the ZCU10x boards: `sudo apt install build-essential libssl-dev`
+  (OpenSSL 3.0.2).
 
 ```sh
 scp -r tools/on-target root@<board>:/home/root/   # or petalinux@<board>
@@ -81,7 +87,7 @@ ssh root@<board>
 cd on-target && make && make size
 ```
 
-### (b) Cross-compiling with the PetaLinux 2022.2 SDK
+### (b) Cross-compiling with a PetaLinux SDK that has OpenSSL 3
 
 Build and install the SDK once (`petalinux-build --sdk`, then run the
 generated `images/linux/sdk.sh`; the default install dir is
@@ -96,10 +102,11 @@ make strip      # optional: the SDK's CFLAGS include -g; strip before reporting 
 scp lz_bench power-sample.sh root@<board>:/home/root/on-target/
 ```
 
-The SDK sysroot contains OpenSSL 3.0.2 headers and `libcrypto.so.3`, and the
-binary links against it dynamically, so the board's rootfs must contain the
-`openssl` (libcrypto) package. If it does not, add `openssl-staticdev` to the
-SDK and link statically: `make LDFLAGS=-static`.
+This works when the SDK sysroot contains OpenSSL 3 headers and
+`libcrypto.so.3` (PetaLinux releases newer than 2022.2); the binary links
+against it dynamically, so the board's rootfs must contain the same `openssl`
+(libcrypto) package. If it does not, add `openssl-staticdev` to the SDK and
+link statically: `make LDFLAGS=-static`.
 
 Any other aarch64 toolchain works the same way as long as its sysroot has
 OpenSSL >= 3.0 headers: `make CC=aarch64-linux-gnu-gcc CFLAGS="--sysroot=... -O2 -Wall -Wextra -std=c11"`.
@@ -109,6 +116,27 @@ OpenSSL >= 3.0 headers: `make CC=aarch64-linux-gnu-gcc CFLAGS="--sysroot=... -O2
 `make && ./lz_bench --n 200` on any Linux with `libssl-dev` (OpenSSL >= 3.0).
 The numbers are of course not the board's.
 
+### (d) Board image with OpenSSL 1.1.1 (stock PetaLinux 2022.2)
+
+This is how the numbers in the paper were taken (ZCU102, 28 Dec 2026). On an
+x86-64 Linux host, with no root access needed:
+
+1. Unpack the Arm GNU toolchain 11.2-2022.02 (`aarch64-none-linux-gnu`; GCC
+   11.2 and glibc 2.34, the versions of the PetaLinux 2022.2 image).
+2. Build OpenSSL from the release tarball:
+   `./Configure linux-aarch64 --cross-compile-prefix=aarch64-none-linux-gnu- shared no-tests && make build_libs`.
+3. Build the harness against it, with the library looked up next to the binary:
+   `aarch64-none-linux-gnu-gcc -O2 -Wall -Wextra -std=c11 -I <openssl>/include -o lz_bench lz_bench.c -L <openssl> -lcrypto -lm -Wl,-rpath,'$ORIGIN'`.
+4. Copy `lz_bench`, `libcrypto.so.3` and `power-sample.sh` into one directory
+   on the board. `meta.json` then records the OpenSSL version actually loaded
+   and the path of that `libcrypto.so.3`.
+
+The reported run used OpenSSL 3.5.5, the version bundled in the Node.js
+24.15.0 that runs the reference implementation on the board; a second set of
+runs with OpenSSL 3.0.2 is in `results/zcu102/extra/` for comparison (its drone
+stage is about 9% slower, and its `ecdh_derive_fullcheck` row is about 1.8x its
+`ecdh_derive` row, whereas the two rows are equal under 3.5.5).
+
 ## Run on the board
 
 For reproducible numbers pin the process to one core and, if cpufreq is
@@ -116,7 +144,10 @@ enabled, use the `performance` governor (the harness records the governor and
 frequency in `meta.json` either way). Frequency scaling shows up as a bimodal
 distribution (`p50_us` well below `mean_us`, large `sd_us`); preemption shows
 up as a few huge `max_us` outliers, which `chrt -f 50` in front of the
-command suppresses on a quiet system:
+command suppresses on a quiet system. The stock PetaLinux 2022.2 image has
+neither `taskset` nor `chrt`; the reported run was bound to CPU 1 by a
+20-line helper that calls `sched_setaffinity` and then executes the harness
+(`results/zcu102/extra/pin.c`; use `pin 1 ./lz_bench ...` in place of `taskset -c 1`):
 
 ```sh
 cd /home/root/on-target
@@ -160,8 +191,8 @@ scp root@<board>:/home/root/on-target/'{results.csv,meta.json,power.csv,power-su
     tools/on-target/results/zcu104/
 ```
 
-The maintainer-side `on-target:ingest` step (to be added) reads
-`results/zcu104/results.csv` + `meta.json` + `power-summary.json` and renders
+`npm run on-target:ingest -- tools/on-target/results/<board>` reads
+`results.csv` + `meta.json` + `power-summary.json` from that folder and renders
 the paper table; keep the file names as above.
 
 ## Reading the numbers

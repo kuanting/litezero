@@ -1,7 +1,7 @@
-// Render the ZCU104 on-target measurements (tools/on-target/) into the paper's
+// Render the on-target measurements (tools/on-target/) into the paper's
 // table and a JSON summary.
 //
-// Usage: npm run on-target:ingest -- [tools/on-target/results/zcu104]
+// Usage: npm run on-target:ingest -- [tools/on-target/results/zcu102]
 // Reads  <dir>/results.csv  (op,n,mean_us,sd_us,p50_us,p95_us,p99_us,min_us,max_us)
 //        <dir>/meta.json    (openssl_version, cpu_model, board, max_rss_kb, binary_bytes, libcrypto_bytes, ...)
 //        <dir>/power-summary.json (optional: idle_w, active_w, delta_w, loop_n, loop_seconds, energy_per_handshake_mj)
@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = process.argv[2] ?? "tools/on-target/results/zcu104";
+const dir = process.argv[2] ?? "tools/on-target/results/zcu102";
 const need = (f: string): string => {
   const p = join(dir, f);
   if (!existsSync(p)) { console.error(`[on-target] missing ${p}; run the harness on the board first (see tools/on-target/README.md)`); process.exit(2); }
@@ -33,7 +33,7 @@ const LABELS: Array<[string, string]> = [
   ["ecdsa_sign", "ECDSA sign (P-256)"],
   ["ecdsa_verify", "ECDSA verify (P-256)"],
   ["ecdh_keygen", "ECDH key generation"],
-  ["ecdh_derive", "ECDH scalar multiplication (+ on-curve check)"],
+  ["ecdh_derive", "ECDH scalar multiplication + point check"],
   ["hkdf_64B", "HKDF-SHA256, 64-B output (master)"],
   ["hkdf_32B", "HKDF-SHA256, 32-B output (subkey)"],
   ["hmac_sha256", "HMAC-SHA256 (confirmation tag)"],
@@ -42,11 +42,22 @@ const LABELS: Array<[string, string]> = [
   ["aes_gcm_open_16B", "AES-256-GCM open, 16 B"],
   ["aes_gcm_seal_1KB", "AES-256-GCM seal, 1 KB"],
   ["aes_gcm_open_1KB", "AES-256-GCM open, 1 KB"],
-  ["puf_unseal_sw", "Two-level unseal (2 GCM opens; PUF regeneration excluded)"],
+  ["puf_unseal_sw", "Two-level unseal (2 GCM opens, no PUF)"],
   ["drone_stage", "Drone handshake stage (steps 7--14)"],
   ["user_stage", "User handshake stage (steps 3--6, 15--16)"],
 ];
 const f = (x: number, d = 1) => x.toFixed(d);
+// Short forms for the running text; the full strings stay in out/on-target.json.
+const boardShort = /ZCU\d+/.exec(String(meta.board ?? ""))?.[0] ?? String(meta.board ?? meta.uname ?? "board");
+const cpuShort = /\(([^)]+)\)/.exec(String(meta.cpu_model ?? ""))?.[1] ?? String(meta.cpu_model ?? "Cortex-A53");
+const opensslShort = /OpenSSL \d+\.\d+\.\d+/.exec(String(meta.openssl_version ?? ""))?.[0] ?? String(meta.openssl_version ?? "OpenSSL 3");
+const POWER_METHODS: Record<string, string> = {
+  power_rails: "sum of the monitored power rails",
+  v_times_i: "sum of voltage times current over the monitored rails",
+  none: "not sampled",
+};
+const railsSummed = power && Array.isArray(power.rails_summed) ? (power.rails_summed as string[]) : [];
+const ina226Summed = railsSummed.filter((r) => r.startsWith("ina226")).length;
 const fmtRow = (op: string, label: string): string => {
   const r = byOp[op];
   if (!r) return `${label} & \\multicolumn{4}{c}{not measured} \\\\`;
@@ -54,13 +65,14 @@ const fmtRow = (op: string, label: string): string => {
 };
 const ds = byOp["drone_stage"], us = byOp["user_stage"];
 const macros = [
-  ["ontargetBoard", String(meta.board ?? meta.uname ?? "ZCU104")],
-  ["ontargetCpu", String(meta.cpu_model ?? "Cortex-A53")],
-  ["ontargetOpenssl", String(meta.openssl_version ?? "OpenSSL 3.0")],
+  ["ontargetBoard", boardShort],
+  ["ontargetCpu", cpuShort],
+  ["ontargetCpuGhz", meta.cpu_khz ? f(Number(meta.cpu_khz) / 1e6, 1) : "?"],
+  ["ontargetOpenssl", opensslShort],
   ["ontargetCompiler", String(meta.compiler ?? "gcc")],
   ["ontargetTrials", String(meta.n ?? rows[0]?.n ?? "")],
   ["ontargetDroneStageMs", ds ? f(ds.mean / 1000, 2) : "?"],
-  ["ontargetDroneStageP99Ms", ds ? f(ds.p99 / 1000, 2) : "?"],
+  ["ontargetDroneStagePNinetyNineMs", ds ? f(ds.p99 / 1000, 2) : "?"],
   ["ontargetUserStageMs", us ? f(us.mean / 1000, 2) : "?"],
   ["ontargetRssKb", String(meta.max_rss_kb ?? "?")],
   ["ontargetBinaryKb", meta.binary_bytes ? f(Number(meta.binary_bytes) / 1024, 0) : "?"],
@@ -69,7 +81,8 @@ const macros = [
   ["ontargetActiveW", power ? f(Number(power.active_w), 2) : "n/a"],
   ["ontargetDeltaW", power ? f(Number(power.delta_w), 2) : "n/a"],
   ["ontargetEnergyMj", power ? f(Number(power.energy_per_handshake_mj), 2) : "n/a"],
-  ["ontargetPowerMethod", power ? String(power.power_method ?? "") : "none"],
+  ["ontargetPowerMethod", POWER_METHODS[power ? String(power.power_method ?? "none") : "none"] ?? String(power?.power_method)],
+  ["ontargetPowerRailCount", ina226Summed ? String(ina226Summed) : "?"],
   ["nodeHandshakeMs", nodeHandshake ? f(nodeHandshake.mean, 2) : "?"],
   ["nodeHandshakeSdMs", nodeHandshake ? f(nodeHandshake.stdev, 2) : "?"],
 ];
