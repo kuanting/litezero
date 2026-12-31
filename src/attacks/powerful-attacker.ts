@@ -108,7 +108,7 @@ export async function attackPowerfulAttacker(): Promise<AttackResult> {
     cloudSig: rogueSigned.cloudSig,
     userPub: rogueEph.pub.toString("base64"),
     nonceU: rogueToken.nonceU,
-    userSig: randBytes(64).toString("base64"), // bogus sigma_U
+    userSig: randBytes(96).toString("base64"), // bogus sigma_U
   };
 
   // Strategy C: mint a rogue token for a FICTITIOUS user (attacker-chosen

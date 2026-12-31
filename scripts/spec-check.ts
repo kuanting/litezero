@@ -35,18 +35,18 @@ function expect(name: string, ok: boolean, detail = ""): void {
   checks++;
   if (!ok) mismatches.push(`${name}${detail ? ": " + detail : ""}`);
 }
-const sha = (...parts: Buffer[]) => createHash("sha256").update(Buffer.concat(parts)).digest();
+const sha = (...parts: Buffer[]) => createHash("sha384").update(Buffer.concat(parts)).digest();
 const hk = (ikm: Buffer, salt: Buffer, info: string | Buffer, len: number) =>
-  Buffer.from(hkdfSync("sha256", ikm, salt, typeof info === "string" ? Buffer.from(info, "utf8") : info, len));
+  Buffer.from(hkdfSync("sha384", ikm, salt, typeof info === "string" ? Buffer.from(info, "utf8") : info, len));
 const B = (s: string) => Buffer.from(s, "utf8");
 
 /* ----------------------------- dynamic ------------------------------ */
 const uid = "alice", did = "drone-alpha", ts = 1700000000000;
 const nU = randomBytes(16), nD = randomBytes(16);
-const EU = Buffer.concat([Buffer.from([4]), randomBytes(64)]);
-const ED = Buffer.concat([Buffer.from([4]), randomBytes(64)]);
-const QD = Buffer.concat([Buffer.from([4]), randomBytes(64)]);
-const sigC = randomBytes(70), sigU = randomBytes(71);
+const EU = Buffer.concat([Buffer.from([4]), randomBytes(96)]);
+const ED = Buffer.concat([Buffer.from([4]), randomBytes(96)]);
+const QD = Buffer.concat([Buffer.from([4]), randomBytes(96)]);
+const sigC = randomBytes(102), sigU = randomBytes(103);
 const token = {
   userId: uid, droneId: did, nonceU: nU.toString("base64"), iat: ts, exp: ts + 30000,
   policy: { scope: ["control", "telemetry"] },
@@ -65,18 +65,18 @@ const tr = transcriptHash({ tokenBytes, cloudSig: sigC, userPub: EU, nonceU: nU,
 expect("transcript hash", tr.equals(sha(tokenBytes, sigC, EU, nU, sigU, ED, nD)));
 expect("transcript length", tr.length === LEN.transcript);
 
-const ikm = randomBytes(64);
+const ikm = randomBytes(96);
 const { km, kU2D, kD2U } = deriveSessionKeys(Buffer.from(ikm), nU, nD, tr);
 const master = hk(ikm, Buffer.concat([nU, nD]), Buffer.concat([B(L.master_info), tr]), LEN.master);
 const ks = master.subarray(0, 32);
 expect("master info label", `${KDF_LABEL}/master` === L.master_info);
-expect("K_m = master[32..64)", km.equals(master.subarray(32, 64)));
+expect("K_m = master[32..80)", km.equals(master.subarray(32, 80)));
 expect("k_U2D = HKDF(K_s, empty, u2d)", kU2D.equals(hk(ks, Buffer.alloc(0), L.subkey_u2d, 32)));
 expect("k_D2U = HKDF(K_s, empty, d2u)", kD2U.equals(hk(ks, Buffer.alloc(0), L.subkey_d2u, 32)));
-expect("empty salt == 32 zero bytes (RFC 5869 2.2)", hk(ks, Buffer.alloc(0), L.subkey_u2d, 32).equals(hk(ks, Buffer.alloc(32), L.subkey_u2d, 32)));
-expect("tau_D = HMAC(K_m, tr||'drone')", macWithLabel(km, tr, "drone").equals(createHmac("sha256", km).update(Buffer.concat([tr, B(L.mac_drone)])).digest()));
-expect("tau_U = HMAC(K_m, tr||'user')", macWithLabel(km, tr, "user").equals(createHmac("sha256", km).update(Buffer.concat([tr, B(L.mac_user)])).digest()));
-const z2 = randomBytes(32);
+expect("empty salt == 48 zero bytes (RFC 5869 2.2)", hk(ks, Buffer.alloc(0), L.subkey_u2d, 32).equals(hk(ks, Buffer.alloc(48), L.subkey_u2d, 32)));
+expect("tau_D = HMAC(K_m, tr||'drone')", macWithLabel(km, tr, "drone").equals(createHmac("sha384", km).update(Buffer.concat([tr, B(L.mac_drone)])).digest()));
+expect("tau_U = HMAC(K_m, tr||'user')", macWithLabel(km, tr, "user").equals(createHmac("sha384", km).update(Buffer.concat([tr, B(L.mac_user)])).digest()));
+const z2 = randomBytes(48);
 const rk = deriveRekeyKeys(Buffer.from(z2), tr, 3);
 const kprime = hk(z2, tr, L.rekey_info.replace("<epoch>", "3"), 32);
 expect("rekey k' and subkeys", rk.kU2D.equals(hk(kprime, Buffer.alloc(0), L.rekey_subkey_u2d.replace("<epoch>", "3"), 32)) &&
@@ -96,7 +96,7 @@ const enrolled = enrollDrone(generatePufSeed(did), did);
 expect("helper sizes", enrolled.helper.challenge.length === LEN.helper_challenge && enrolled.helper.sketch.length === LEN.helper_sketch &&
   enrolled.helper.salt.length === LEN.helper_salt && enrolled.helper.tag.length === LEN.helper_tag);
 const recLen = (r: { iv: Buffer; ct: Buffer; tag: Buffer }) => r.iv.length + r.ct.length + r.tag.length;
-expect("sealed record sizes (12+32+16)", recLen(enrolled.sealed.kw) === LEN.sealed_record && recLen(enrolled.sealed.dD) === LEN.sealed_record);
+expect("sealed record sizes (12+32+16, 12+48+16)", recLen(enrolled.sealed.kw) === LEN.sealed_record_kw && recLen(enrolled.sealed.dD) === LEN.sealed_record_dD);
 expect("config constants", AUTH_TOKEN_TTL_MS === spec.config.token_ttl_ms && SESSION_REPLAY_WINDOW === spec.config.replay_window &&
   MAX_FRAMES_PER_EPOCH_KEY === spec.config.max_frames_per_epoch_key && MAX_PENDING_HANDSHAKES === spec.config.max_pending_handshakes &&
   MAX_SEEN_HELLO_NONCES === spec.config.max_seen_hello_nonces);
@@ -105,16 +105,16 @@ expect("parser length table", WIRE_LENGTHS.nonce === LEN.nonce && WIRE_LENGTHS.p
 
 // Parser enforcement on crafted messages.
 const b64 = (n: number, first?: number) => { const b = randomBytes(n); if (first !== undefined) b[0] = first; return b.toString("base64"); };
-const goodHello = () => ({ kind: "hello", authToken: token, cloudSig: b64(70), userPub: b64(65, 4), nonceU: nU.toString("base64"), userSig: b64(71) });
+const goodHello = () => ({ kind: "hello", authToken: token, cloudSig: b64(102), userPub: b64(97, 4), nonceU: nU.toString("base64"), userSig: b64(103) });
 const reason = (m: object) => { const r = parseMessage(JSON.stringify(m)); return r.kind === "error" ? r.reason : "ok"; };
 expect("parser accepts a well-formed hello", reason(goodHello()) === "ok");
 expect("parser rejects 15-byte nonce", reason({ ...goodHello(), nonceU: b64(15) }) === "bad-hello-len:nonceU");
-expect("parser rejects 64-byte point", reason({ ...goodHello(), userPub: b64(64) }) === "bad-hello-len:userPub");
+expect("parser rejects 96-byte point", reason({ ...goodHello(), userPub: b64(96) }) === "bad-hello-len:userPub");
 expect("parser rejects 7-byte signature", reason({ ...goodHello(), userSig: b64(7) }) === "bad-hello-len:userSig");
-expect("parser rejects 73-byte signature", reason({ ...goodHello(), cloudSig: b64(73) }) === "bad-hello-len:cloudSig");
+expect("parser rejects 105-byte signature", reason({ ...goodHello(), cloudSig: b64(105) }) === "bad-hello-len:cloudSig");
 expect("parser rejects extra top-level field", reason({ ...goodHello(), extra: 1 }) === "extra-field:extra");
 expect("parser rejects extra token field", reason({ ...goodHello(), authToken: { ...token, extra: 1 } }) === "bad-token");
-expect("parser rejects 31-byte MAC", reason({ kind: "finish", dronePub: b64(65, 4), nonceD: b64(16), macD: b64(31) }) === "bad-finish-len:macD");
+expect("parser rejects 47-byte MAC", reason({ kind: "finish", dronePub: b64(97, 4), nonceD: b64(16), macD: b64(47) }) === "bad-finish-len:macD");
 expect("parser rejects 15-byte tag", reason({ kind: "data", dir: "u2d", epoch: 0, seq: 0, iv: b64(12), ct: b64(8), tag: b64(15) }) === "bad-data-len:tag");
 expect("parser rejects 11-byte IV", reason({ kind: "data", dir: "u2d", epoch: 0, seq: 0, iv: b64(11), ct: b64(8), tag: b64(16) }) === "bad-data-len:iv");
 
@@ -148,15 +148,15 @@ if (process.argv.includes("--latex")) {
     ["Policy push", `$H(\\texttt{${esc(L.policy_digest)}}\\,\\|\\,\\mathit{droneId}\\,\\|\\,\\mathit{scope}\\,\\|\\,\\mathit{ts})$, signed by $\\mathit{sk}_C$`, "\\texttt{policyDigest}"],
     ["Token signature", "$\\mathrm{Sig}_{\\mathit{sk}_C}(\\mathit{tok})$ over the canonical JSON encoding (no label)", "\\texttt{canonicalToken}"],
     ["Transcript", "$\\mathit{tr}=H(\\mathit{tok}\\,\\|\\,\\sigma_C\\,\\|\\,E_U\\,\\|\\,n_U\\,\\|\\,\\sigma_U^{\\mathit{hello}}\\,\\|\\,E_D\\,\\|\\,n_D)$", "\\texttt{transcriptHash}"],
-    ["Master schedule", `$K_s\\|K_m=\\mathrm{HKDF}(Z_1\\|Z_2,\\ \\mathit{salt}{=}n_U\\|n_D\\ (32\\,\\mathrm{B}),\\ \\mathit{info}{=}\\texttt{${esc(L.master_info)}}\\|\\mathit{tr},\\ 64)$; $K_s$ = bytes 0--31, $K_m$ = bytes 32--63`, "\\texttt{deriveSessionKeys}"],
-    ["Directional keys", `$k_{U\\to D}=\\mathrm{HKDF}(K_s,\\varepsilon,\\texttt{${esc(L.subkey_u2d)}},32)$, $k_{D\\to U}$ with \\texttt{${esc(L.subkey_d2u)}}; $\\varepsilon$ is mapped to 32 zero bytes (RFC\\,5869 \\S2.2)`, "\\texttt{deriveSubkey}"],
+    ["Master schedule", `$K_s\\|K_m=\\mathrm{HKDF}(Z_1\\|Z_2,\\ \\mathit{salt}{=}n_U\\|n_D\\ (32\\,\\mathrm{B}),\\ \\mathit{info}{=}\\texttt{${esc(L.master_info)}}\\|\\mathit{tr},\\ 80)$; $K_s$ = bytes 0--31, $K_m$ = bytes 32--79`, "\\texttt{deriveSessionKeys}"],
+    ["Directional keys", `$k_{U\\to D}=\\mathrm{HKDF}(K_s,\\varepsilon,\\texttt{${esc(L.subkey_u2d)}},32)$, $k_{D\\to U}$ with \\texttt{${esc(L.subkey_d2u)}}; $\\varepsilon$ is mapped to 48 zero bytes (RFC\\,5869 \\S2.2)`, "\\texttt{deriveSubkey}"],
     ["Confirmation tags", `$\\tau_D=\\mathrm{HMAC}_{K_m}(\\mathit{tr}\\,\\|\\,\\texttt{${L.mac_drone}})$, $\\tau_U=\\mathrm{HMAC}_{K_m}(\\mathit{tr}\\,\\|\\,\\texttt{${L.mac_user}})$`, "\\texttt{macWithLabel}"],
     ["Epoch rekey", `$k'=\\mathrm{HKDF}(Z'_{ee},\\ \\mathit{salt}{=}\\mathit{tr},\\ \\texttt{${esc(L.rekey_info)}},32)$; $k'_{U\\to D}=\\mathrm{HKDF}(k',\\varepsilon,\\texttt{${esc(L.rekey_subkey_u2d)}},32)$, $k'_{D\\to U}$ likewise`, "\\texttt{deriveRekeyKeys}"],
     ["Frame AAD / IV", `AAD = \\texttt{${esc(L.frame_aad)}} (UTF-8); IV = $0^{32}\\,\\|\\,\\mathrm{BE}_{64}(\\mathit{seq})$; tag 16\\,B; receiver rejects IV $\\neq$ enc(seq)`, "\\texttt{frameAad}, \\texttt{seqToIv}"],
     ["Sealed wrapping key $b_W$", `$\\mathrm{Enc}^{\\mathrm{GCM}}_{K_D}(K_W;\\ n{\\leftarrow}\\{0,1\\}^{96},\\ a{=}\\texttt{${esc(L.wrapkey_aad)}})$`, "\\texttt{enrollDrone}"],
     ["Sealed scalar $b_D$", `$\\mathrm{Enc}^{\\mathrm{GCM}}_{K_W}(d_D;\\ n{\\leftarrow}\\{0,1\\}^{96},\\ a{=}\\texttt{${esc(L.blackkey_aad)}})$`, "\\texttt{enrollDrone}"],
     ["PUF key extraction", `$K_D=\\mathrm{HKDF}(w,\\ \\mathit{salt}_h\\ (32\\,\\mathrm{B}),\\ \\texttt{${esc(L.puf_kek_info)}},32)$; $K_t=\\mathrm{HKDF}(w,\\mathit{salt}_h,\\texttt{${esc(L.puf_tag_info)}},32)$; tag $=\\mathrm{HMAC}_{K_t}(\\mathit{ch}\\,\\|\\,\\mathit{sketch}\\,\\|\\,\\mathit{salt}_h)$`, "\\texttt{pufEnroll}"],
-    ["Field lengths (bytes)", `nonces ${LEN.nonce}; points ${LEN.point} (uncompressed); MACs ${LEN.mac}; DER signatures ${LEN.sig_der_min}--${LEN.sig_der_max}; IV ${LEN.iv}; tag ${LEN.tag}; helper $${LEN.helper_challenge}{+}${LEN.helper_sketch}{+}${LEN.helper_salt}{+}${LEN.helper_tag}$; sealed record ${LEN.sealed_record}`, "\\texttt{parseMessage}"],
+    ["Field lengths (bytes)", `nonces ${LEN.nonce}; points ${LEN.point} (uncompressed); MACs ${LEN.mac}; DER signatures ${LEN.sig_der_min}--${LEN.sig_der_max}; IV ${LEN.iv}; tag ${LEN.tag}; helper $${LEN.helper_challenge}{+}${LEN.helper_sketch}{+}${LEN.helper_salt}{+}${LEN.helper_tag}$; sealed records ${LEN.sealed_record_kw} ($b_W$) and ${LEN.sealed_record_dD} ($b_D$)`, "\\texttt{parseMessage}"],
     ["Operational constants", `token TTL ${spec.config.token_ttl_ms / 1000}\\,s, clock skew ${spec.config.clock_skew_ms / 1000}\\,s, replay window ${spec.config.replay_window}, $2^{30}$ records per directional key per epoch, ${spec.config.max_pending_handshakes} half-open handshakes, ${spec.config.max_seen_hello_nonces} live nonces; PUF: 3$\\times$BCH[511,259,30], $p{=}${spec.puf.default_noise}$, $R{=}${spec.puf.default_reads}$`, "\\texttt{config.ts}"],
   ];
   const tex = `% Generated by scripts/spec-check.ts from spec/litezero-v1.json (${checks} checks, ${mismatches.length} mismatches).\n` +

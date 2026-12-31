@@ -17,7 +17,7 @@ import type { CloudClient, UserIdentity } from "../services/user.ts";
 import {
   exportPublicJwk,
   generateSigningKey,
-  sha256,
+  sha384,
   signEcdsa,
   verifyEcdsa,
 } from "../crypto/primitives.ts";
@@ -94,7 +94,7 @@ export async function bootstrap(opts?: {
 
   // User registers.
   const userKey = generateSigningKey();
-  const passwordHash = sha256(Buffer.from("hunter2", "utf8")).toString("base64");
+  const passwordHash = sha384(Buffer.from("hunter2", "utf8")).toString("base64");
   const userRec: UserRecord = {
     userId,
     passwordHash,

@@ -61,7 +61,7 @@ npm run reproduce      # one command: re-runs every experiment in the paper, wri
 | Path | Contents |
 | --- | --- |
 | `src/protocol/` | The LiteZero AKE itself: handshake state machines (`litezero.ts`), wire messages (`messages.ts`), schema-validating parser (`parser.ts`) |
-| `src/crypto/` | Primitives (ECDH/ECDSA P-256, HKDF-SHA256, AES-256-GCM), CSPRNG wrapper, zeroizable secret buffers, software PUF model with a code-offset fuzzy extractor over a dependency-free BCH[511,259,30] decoder (`bch.ts`, `gf512.ts`) |
+| `src/crypto/` | Primitives (ECDH/ECDSA P-384, HKDF-SHA384, AES-256-GCM), CSPRNG wrapper, zeroizable secret buffers, software PUF model with a code-offset fuzzy extractor over a dependency-free BCH[511,259,30] decoder (`bch.ts`, `gf512.ts`) |
 | `spec/` | `litezero-v1.json`: the authoritative wire/key-schedule constants, checked against the code by `npm run spec:check` |
 | `src/services/` | The three principals: `cloud.ts` (authorization signer), `drone.ts` (PUF-anchored responder), `user.ts` (initiator) |
 | `src/mavlink/` | Hand-rolled, spec-accurate MAVLink v2 codec (~700 lines, zero dependencies): X.25 CRC with per-message `CRC_EXTRA`, streaming parser, common-dialect messages, flight stack + GCS mission generator |
@@ -110,7 +110,7 @@ that:
    hello-signature authentication query is not used there), and session
    secrecy after a post-session leak of both long-term secrets `sk_U` and
    `d_D` (handshake forward secrecy). All verify under an active Dolev-Yao attacker. The models
-   hash the transcript, split the 64-byte HKDF master into `ks || km` and
+   hash the transcript, split the 80-byte HKDF master into `ks || km` and
    derive the directional keys from `ks` exactly as the code does; message
    names and field order are identical to the TypeScript types.
 2. **Attack battery + capability matrix** (`src/attacks/`) — every scenario
@@ -133,8 +133,8 @@ that:
 ## Cryptographic realism (and the one deliberate model)
 
 All cryptography is real and standards-aligned (NIST SP 800-56A, SP 800-108,
-SP 800-38D, SP 800-133, RFC 5869/8446): ECDH and ECDSA on `prime256v1`,
-HKDF-SHA256, AES-256-GCM, constant-time tag comparison, CSPRNG-only key
+SP 800-38D, SP 800-133, RFC 5869/8446): ECDH and ECDSA on `secp384r1`,
+HKDF-SHA384, AES-256-GCM, constant-time tag comparison, CSPRNG-only key
 generation (the RNG wrapper refuses to be seeded on the live key-generation
 path).
 

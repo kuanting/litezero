@@ -5,9 +5,9 @@
 // Each primitive cites the standard it implements so that an auditor can
 // trace a line of code to a published specification:
 //
-//   - ECDH on NIST P-256 ............... NIST SP 800-56A Rev.~3, sec.~5.7.1.2
-//   - ECDSA on NIST P-256 .............. FIPS PUB 186-5, sec.~6
-//   - HKDF (HMAC-SHA256) ............... RFC 5869 (Krawczyk 2010, CRYPTO)
+//   - ECDH on NIST P-384 ............... NIST SP 800-56A Rev.~3, sec.~5.7.1.2
+//   - ECDSA on NIST P-384 .............. FIPS PUB 186-5, sec.~6
+//   - HKDF (HMAC-SHA384) ............... RFC 5869 (Krawczyk 2010, CRYPTO)
 //   - AES-256-GCM ...................... NIST SP 800-38D
 //   - Key generation ................... NIST SP 800-133 Rev.~2
 //   - Zeroization ...................... NIST SP 800-88 Rev.~1, sec.~2.5
@@ -68,7 +68,7 @@ export function opCounts(): Record<string, number> {
 /** Record one primitive invocation; attribution by the calling party's file. */
 export function countOp(op: string): void {
   if (!OP_COUNTING) return;
-  const stack = new Error().stack ?? "";
+  const stack = (new Error().stack ?? "").replaceAll("\\", "/"); // Windows paths
   let party = "other";
   for (const [file, name] of PARTY_FILES) {
     if (stack.includes(file)) {
@@ -114,11 +114,11 @@ export class Zeroizable {
 }
 
 /* ------------------------------------------------------------------ */
-/* ECDH P-256 ephemeral keys  (SP 800-56A Rev.~3)                      */
+/* ECDH P-384 ephemeral keys  (SP 800-56A Rev.~3)                      */
 /* ------------------------------------------------------------------ */
 
 export interface EphemeralKey {
-  /** raw uncompressed public key (65 bytes, starts 0x04) */
+  /** raw uncompressed public key (97 bytes, starts 0x04) */
   pub: Buffer;
   /** Node ECDH object that can compute a shared secret */
   ecdh: ECDH;
@@ -130,7 +130,7 @@ export function ephemeralEcdh(): EphemeralKey {
   // call clearSeed() around ephemeral generation.
   assertUnseeded("ephemeralEcdh");
   countOp("ecdh_keygen");
-  const ecdh = createECDH("prime256v1");
+  const ecdh = createECDH("secp384r1");
   const pub = ecdh.generateKeys();
   return { pub, ecdh };
 }
@@ -139,7 +139,7 @@ export function ephemeralEcdh(): EphemeralKey {
 export function ecdhKeygenRaw(): ECDH {
   assertUnseeded("ecdhKeygenRaw");
   countOp("ecdh_keygen");
-  const ecdh = createECDH("prime256v1");
+  const ecdh = createECDH("secp384r1");
   ecdh.generateKeys();
   return ecdh;
 }
@@ -151,30 +151,30 @@ export function ecdhComputeRaw(ecdh: ECDH, peerPub: Buffer): Buffer {
 }
 
 /**
- * Validate an incoming P-256 public point before it is used in any scalar
+ * Validate an incoming P-384 public point before it is used in any scalar
  * multiplication (SP 800-56A Rev.~3, sec.~5.6.2.3.4). Rejects bad encodings,
  * the identity, and off-curve points; importing the point as a KeyObject
  * routes through OpenSSL's EC_POINT validation, which enforces the curve
- * equation. P-256 has cofactor one, so a valid on-curve, non-identity point
+ * equation. P-384 has cofactor one, so a valid on-curve, non-identity point
  * necessarily lies in the prime-order group (no small-subgroup check needed).
  * Throws on an invalid point so callers abort the handshake.
  */
-export function assertValidP256Point(pub: Buffer): void {
+export function assertValidP384Point(pub: Buffer): void {
   countOp("point_check");
-  if (pub.length !== 65 || pub[0] !== 0x04) {
-    throw new Error("invalid EC point: expected 65-byte uncompressed encoding");
+  if (pub.length !== 97 || pub[0] !== 0x04) {
+    throw new Error("invalid EC point: expected 97-byte uncompressed encoding");
   }
-  const x = pub.subarray(1, 33);
-  const y = pub.subarray(33, 65);
+  const x = pub.subarray(1, 49);
+  const y = pub.subarray(49, 97);
   // createPublicKey rejects points that are not on the curve (incl. identity).
   createPublicKey({
-    key: { kty: "EC", crv: "P-256", x: x.toString("base64url"), y: y.toString("base64url") },
+    key: { kty: "EC", crv: "P-384", x: x.toString("base64url"), y: y.toString("base64url") },
     format: "jwk",
   });
 }
 
 export function ecdhSharedSecret(self: EphemeralKey, peerPub: Buffer): Buffer {
-  assertValidP256Point(peerPub);
+  assertValidP384Point(peerPub);
   countOp("ecdh");
   return self.ecdh.computeSecret(peerPub);
 }
@@ -198,7 +198,7 @@ export function ecdhSharedSecret(self: EphemeralKey, peerPub: Buffer): Buffer {
  * dead-secret lint (which tracks JS bindings, not native object state) cannot
  * observe this scalar, so we do not claim the simulator proves its erasure.
  */
-const SCRUB_SCALAR = Buffer.concat([Buffer.alloc(31), Buffer.from([0x01])]);
+const SCRUB_SCALAR = Buffer.concat([Buffer.alloc(47), Buffer.from([0x01])]);
 export function destroyEcdh(ecdh: ECDH): void {
   try {
     ecdh.setPrivateKey(SCRUB_SCALAR);
@@ -214,7 +214,7 @@ export function destroyEphemeral(self: EphemeralKey): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* ECDSA P-256 long-term signing keys  (FIPS 186-5)                    */
+/* ECDSA P-384 long-term signing keys  (FIPS 186-5)                    */
 /* ------------------------------------------------------------------ */
 
 export interface SigningKeyPair {
@@ -225,15 +225,15 @@ export interface SigningKeyPair {
 export function generateSigningKey(): SigningKeyPair {
   assertUnseeded("generateSigningKey");
   const { privateKey, publicKey } = generateKeyPairSync("ec", {
-    namedCurve: "prime256v1",
+    namedCurve: "secp384r1",
   });
   return { privateKey, publicKey };
 }
 
-/** DER-encoded signature over SHA-256 of msg. */
+/** DER-encoded signature over SHA-384 of msg. */
 export function signEcdsa(priv: KeyObject, msg: Buffer): Buffer {
   countOp("ecdsa_sign");
-  const s = createSign("SHA256");
+  const s = createSign("SHA384");
   s.update(msg);
   s.end();
   return s.sign(priv);
@@ -241,7 +241,7 @@ export function signEcdsa(priv: KeyObject, msg: Buffer): Buffer {
 
 export function verifyEcdsa(pub: KeyObject, msg: Buffer, sig: Buffer): boolean {
   countOp("ecdsa_verify");
-  const v = createVerify("SHA256");
+  const v = createVerify("SHA384");
   v.update(msg);
   v.end();
   try {
@@ -263,14 +263,14 @@ export function importPublicJwk(jwk: JWK): KeyObject {
 /* Hash / HMAC / HKDF  (FIPS 180-4, RFC 2104, RFC 5869)                */
 /* ------------------------------------------------------------------ */
 
-export function sha256(buf: Buffer): Buffer {
-  countOp("sha256");
-  return createHash("sha256").update(buf).digest();
+export function sha384(buf: Buffer): Buffer {
+  countOp("sha384");
+  return createHash("sha384").update(buf).digest();
 }
 
-export function hmacSha256(key: Buffer, msg: Buffer): Buffer {
+export function hmacSha384(key: Buffer, msg: Buffer): Buffer {
   countOp("hmac");
-  return createHmac("sha256", key).update(msg).digest();
+  return createHmac("sha384", key).update(msg).digest();
 }
 
 export function hkdf(
@@ -282,7 +282,7 @@ export function hkdf(
   countOp("hkdf");
   const infoBuf = typeof info === "string" ? Buffer.from(info, "utf8") : info;
   // Node's hkdfSync returns an ArrayBuffer — convert to Buffer.
-  const ab = hkdfSync("sha256", ikm, salt, infoBuf, length);
+  const ab = hkdfSync("sha384", ikm, salt, infoBuf, length);
   return Buffer.from(ab);
 }
 

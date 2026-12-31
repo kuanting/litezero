@@ -4,8 +4,8 @@
 //     implementation (measured on a tapped in-process transport) and two
 //     computed lower bounds from spec/litezero-v1.json: the same fields in a
 //     plain binary framing (uncompressed points, DER signatures, canonical
-//     JSON token), and a compact framing (compressed 33-byte points, raw
-//     64-byte signatures, binary token fields).
+//     JSON token), and a compact framing (compressed 49-byte points, raw
+//     96-byte signatures, binary token fields).
 //   * Operation counts per party for one authorized handshake and for one
 //     in-band rekey, measured with the counted primitives (enableOpCounting)
 //     and compared against the table claimed in the paper; the script fails
@@ -94,9 +94,9 @@ function tokenBytes(mode: "binary" | "compact", ctx: { tokenJson: number; sigDer
 /* ---------------------------- op counts ------------------------------- */
 
 const CLAIMED_HANDSHAKE: Record<string, number> = {
-  "cloud:sha256": 1, "cloud:ecdsa_verify": 1, "cloud:ecdsa_sign": 1,
-  "user:sha256": 3, "user:ecdsa_sign": 2, "user:ecdsa_verify": 1, "user:ecdh_keygen": 1, "user:point_check": 3, "user:ecdh": 2, "user:hkdf": 3, "user:hmac": 2,
-  "drone:sha256": 2, "drone:ecdsa_verify": 2, "drone:point_check": 1, "drone:aes_gcm_open": 2, "drone:ecdh_keygen": 1, "drone:ecdh": 2, "drone:hkdf": 3, "drone:hmac": 2,
+  "cloud:sha384": 1, "cloud:ecdsa_verify": 1, "cloud:ecdsa_sign": 1,
+  "user:sha384": 3, "user:ecdsa_sign": 2, "user:ecdsa_verify": 1, "user:ecdh_keygen": 1, "user:point_check": 3, "user:ecdh": 2, "user:hkdf": 3, "user:hmac": 2,
+  "drone:sha384": 2, "drone:ecdsa_verify": 2, "drone:point_check": 1, "drone:aes_gcm_open": 2, "drone:ecdh_keygen": 1, "drone:ecdh": 2, "drone:hkdf": 3, "drone:hmac": 2,
   "puf:puf_regenerate": 1, "puf:hkdf": 2, "puf:hmac": 1,
 };
 const CLAIMED_REKEY: Record<string, number> = {
@@ -129,16 +129,16 @@ async function countOps(h: Harness): Promise<{ handshake: Record<string, number>
 
 function storage(): Record<string, Record<string, number | string>> {
   const helper = LEN.helper_challenge + LEN.helper_sketch + LEN.helper_salt + LEN.helper_tag;
-  const droneNv = 2 * LEN.sealed_record + helper + 11 /* droneId */ + LEN.point /* vk_C */ + LEN.point /* one pinned vk_U */;
+  const droneNv = LEN.sealed_record_kw + LEN.sealed_record_dD + helper + 11 /* droneId */ + LEN.point /* vk_C */ + LEN.point /* one pinned vk_U */;
   return {
     drone: {
-      sealed_records_bytes: 2 * LEN.sealed_record, helper_data_bytes: helper, pinned_keys_bytes: 2 * LEN.point, nonvolatile_total_bytes: droneNv,
+      sealed_records_bytes: LEN.sealed_record_kw + LEN.sealed_record_dD, helper_data_bytes: helper, pinned_keys_bytes: 2 * LEN.point, nonvolatile_total_bytes: droneNv,
       nonce_cache_max_entries: MAX_SEEN_HELLO_NONCES, nonce_cache_bound_bytes: MAX_SEEN_HELLO_NONCES * (24 + 8),
       half_open_max: MAX_PENDING_HANDSHAKES, half_open_bound_bytes: MAX_PENDING_HANDSHAKES * (3 * 32 + 32 + 64),
       replay_window_entries: SESSION_REPLAY_WINDOW, session_keys_bytes: 2 * 32,
     },
-    user: { signing_key_bytes: 32, cloud_key_bytes: LEN.point, pinned_drone_key_bytes: LEN.point, owner_cert_bytes: LEN.sig_raw, nonvolatile_total_bytes: 32 + 2 * LEN.point + LEN.sig_raw, session_keys_bytes: 2 * 32 },
-    cloud: { signing_key_bytes: 32, per_user_bytes: LEN.point + 5, per_drone_bytes: LEN.point + 11 + 5, secrets_of_endpoints_bytes: 0 },
+    user: { signing_key_bytes: LEN.scalar, cloud_key_bytes: LEN.point, pinned_drone_key_bytes: LEN.point, owner_cert_bytes: LEN.sig_raw, nonvolatile_total_bytes: LEN.scalar + 2 * LEN.point + LEN.sig_raw, session_keys_bytes: 2 * 32 },
+    cloud: { signing_key_bytes: LEN.scalar, per_user_bytes: LEN.point + 5, per_drone_bytes: LEN.point + 11 + 5, secrets_of_endpoints_bytes: 0 },
   };
 }
 
@@ -153,7 +153,7 @@ function storageTable(st: ReturnType<typeof storage>, origin: string): string {
 \\begin{tabular}{@{}p{2.3cm}rp{4.9cm}@{}}
 \\toprule
 Party & Bytes & Contents \\\\ \\midrule
-Drone, non-volatile & ${d.nonvolatile_total_bytes} & $b_W$, $b_D$ (${LEN.sealed_record} B each), $h_D$ (${d.helper_data_bytes} B), $\\mathit{droneId}$, $\\mathit{vk}_C$, one pinned $\\mathit{vk}_U$ \\\\
+Drone, non-volatile & ${d.nonvolatile_total_bytes} & $b_W$ (${LEN.sealed_record_kw} B), $b_D$ (${LEN.sealed_record_dD} B), $h_D$ (${d.helper_data_bytes} B), $\\mathit{droneId}$, $\\mathit{vk}_C$, one pinned $\\mathit{vk}_U$ \\\\
 Drone, RAM caches & $\\le$${d.nonce_cache_bound_bytes + d.half_open_bound_bytes} & nonce cache $\\le$${d.nonce_cache_max_entries}$\\times$${nonceEntry} B plus half-open handshakes $\\le$${d.half_open_max}$\\times$${halfOpenEntry} B; not counted: replay window (${d.replay_window_entries} entries), ${d.session_keys_bytes} B session keys \\\\
 User, non-volatile & ${u.nonvolatile_total_bytes} & $\\mathit{sk}_U$, $\\mathit{vk}_C$, one pinned $Q_D$ with its owner certificate \\\\
 Cloud, per principal & ${c.per_user_bytes} / ${c.per_drone_bytes} & public $\\mathit{vk}_U$ / $Q_D$ and policy; no endpoint secret (token signing uses the protected $\\mathit{sk}_C$) \\\\
@@ -198,7 +198,7 @@ async function main(): Promise<void> {
   writeFileSync("out/wire-accounting.json", JSON.stringify(result, null, 2));
 
   // LaTeX: message sizes
-  const sizesTex = `% Generated by scripts/bench-wire.ts on ${result.generated}. JSON = bytes actually sent by the reference implementation; binary = same fields in a plain binary framing (uncompressed points, DER signatures, canonical JSON token); compact = compressed points, raw 64-byte signatures, binary token fields. Convenience copies (cloud key JWK, duplicate Q_D) excluded from both bounds.
+  const sizesTex = `% Generated by scripts/bench-wire.ts on ${result.generated}. JSON = bytes actually sent by the reference implementation; binary = same fields in a plain binary framing (uncompressed points, DER signatures, canonical JSON token); compact = compressed points, raw 96-byte signatures, binary token fields. Convenience copies (cloud key JWK, duplicate Q_D) excluded from both bounds.
 \\begin{tabular}{@{}llrrr@{}}
 \\toprule
 Message & Direction & JSON (B) & Binary (B) & Compact (B) \\\\ \\midrule
@@ -212,7 +212,7 @@ Data frame (${PAYLOAD_BYTES}-byte payload) & either & ${cap.data[0] ?? 0} & ${bo
   writeFileSync("out/wire-sizes.tex", sizesTex);
 
   // LaTeX: op counts (handshake), columns cloud / user / drone (drone includes PUF-internal ops in parentheses)
-  const opsOrder: Array<[string, string]> = [["ecdsa_sign", "ECDSA sign"], ["ecdsa_verify", "ECDSA verify"], ["ecdh_keygen", "ECDH key generation"], ["ecdh", "ECDH scalar multiplication"], ["point_check", "Point validation"], ["sha256", "SHA-256"], ["hkdf", "HKDF-SHA256"], ["hmac", "HMAC-SHA256"], ["aes_gcm_open", "AES-256-GCM open (unseal)"], ["puf_regenerate", "PUF regeneration"]];
+  const opsOrder: Array<[string, string]> = [["ecdsa_sign", "ECDSA sign"], ["ecdsa_verify", "ECDSA verify"], ["ecdh_keygen", "ECDH key generation"], ["ecdh", "ECDH scalar multiplication"], ["point_check", "Point validation"], ["sha384", "SHA-384"], ["hkdf", "HKDF-SHA384"], ["hmac", "HMAC-SHA384"], ["aes_gcm_open", "AES-256-GCM open (unseal)"], ["puf_regenerate", "PUF regeneration"]];
   const cell = (party: string, op: string) => ops.handshake[`${party}:${op}`] ?? 0;
   const droneCell = (op: string) => { const d = cell("drone", op); const p = cell("puf", op); return p ? `${d} (+${p})` : `${d}`; };
   const opsTex = `% Generated by scripts/bench-wire.ts on ${result.generated}; measured with counted primitives on one authorized handshake. Drone column: handshake ops, plus in parentheses the ops inside PUF regeneration (seeded extractor and helper tag).

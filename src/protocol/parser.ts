@@ -24,12 +24,12 @@ import type {
 
 export const WIRE_LENGTHS = {
   nonce: 16, // n_U, n_D (128-bit)
-  point: 65, // uncompressed P-256 point, 0x04 || x || y
-  mac: 32, // HMAC-SHA256 confirmation tags tau_D, tau_U
+  point: 97, // uncompressed P-384 point, 0x04 || x || y
+  mac: 48, // HMAC-SHA384 confirmation tags tau_D, tau_U
   iv: 12, // AES-GCM IV (SP 800-38D 96-bit)
   tag: 16, // AES-GCM tag (128-bit)
   sigMin: 8, // DER ECDSA signature: minimal well-formed encoding
-  sigMax: 72, // DER ECDSA P-256 signature: maximal encoding
+  sigMax: 104, // DER ECDSA P-384 signature: maximal encoding
 } as const;
 
 const ALLOWED_KEYS: Record<string, readonly string[]> = {
@@ -67,7 +67,7 @@ function hasLenBetween(x: unknown, lo: number, hi: number): boolean {
   return n >= lo && n <= hi;
 }
 
-/** Uncompressed P-256 point: exactly 65 bytes starting with 0x04. */
+/** Uncompressed P-384 point: exactly 97 bytes starting with 0x04. */
 function isPoint(x: unknown): boolean {
   if (!hasLen(x, WIRE_LENGTHS.point)) return false;
   return Buffer.from(x as string, "base64")[0] === 0x04;
@@ -89,7 +89,7 @@ function isAuthToken(x: unknown): x is AuthToken {
     typeof t.iat === "number" &&
     typeof t.exp === "number" &&
     typeof t.policy === "object" && t.policy !== null &&
-    // dronePubKey must be a 65-byte point. Note: it is the user's owner-PINNED
+    // dronePubKey must be a 97-byte point. Note: it is the user's owner-PINNED
     // P_D (cross-checked against this field), not the token copy alone, that
     // authenticates the drone's static key under Option A.
     isPoint(t.dronePubKey)

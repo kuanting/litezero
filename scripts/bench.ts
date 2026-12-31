@@ -21,8 +21,8 @@ import {
   ephemeralEcdh,
   generateSigningKey,
   hkdf,
-  hmacSha256,
-  sha256,
+  hmacSha384,
+  sha384,
   signEcdsa,
   verifyEcdsa,
   randBytes,
@@ -142,11 +142,11 @@ async function main(): Promise<void> {
     const b = ephemeralEcdh();
     return () => { ecdhSharedSecret(a, b.pub); };
   }));
-  results.push(bench("sha256_512B", () => { const m = randBytes(512); return () => { sha256(m); }; }));
-  results.push(bench("hmac_sha256_40B", () => { const k = randBytes(32); const m = randBytes(40); return () => { hmacSha256(k, m); }; }));
+  results.push(bench("sha384_512B", () => { const m = randBytes(512); return () => { sha384(m); }; }));
+  results.push(bench("hmac_sha384_56B", () => { const k = randBytes(48); const m = randBytes(56); return () => { hmacSha384(k, m); }; }));
   results.push(bench("hkdf_64B", () => {
-    const ikm = randBytes(64); const salt = randBytes(32); const info = randBytes(50);
-    return () => { hkdf(ikm, salt, info, 64); };
+    const ikm = randBytes(96); const salt = randBytes(32); const info = randBytes(66);
+    return () => { hkdf(ikm, salt, info, 80); };
   }));
   results.push(bench("hkdf_32B_nosalt", () => {
     const ikm = randBytes(32);

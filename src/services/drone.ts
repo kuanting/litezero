@@ -3,7 +3,7 @@
 import {
   aesGcmDecrypt,
   aesGcmEncrypt,
-  assertValidP256Point,
+  assertValidP384Point,
   destroyEcdh,
   ecdhComputeRaw,
   ecdhKeygenRaw,
@@ -107,7 +107,7 @@ export interface DroneSealedKeys {
 }
 
 /**
- * Enroll the drone: make an ECDH P-256 keypair, draw a random device wrapping
+ * Enroll the drone: make an ECDH P-384 keypair, draw a random device wrapping
  * key K_W, wrap K_W under the PUF-derived KEK and the scalar under K_W, and
  * persist only the two sealed records + helper data. Both wraps bind droneId
  * via their AAD; each draws a fresh random IV (stored in its record), so no
@@ -118,7 +118,7 @@ export function enrollDrone(seed: PufSeed, droneId: string): {
   sealed: DroneSealedKeys;
   helper: PufHelperData;
 } {
-  const ecdh = createECDH("prime256v1");
+  const ecdh = createECDH("secp384r1");
   const droneEcdhPub = ecdh.generateKeys();
   const dScalar = ecdh.getPrivateKey();
 
@@ -330,7 +330,7 @@ class DroneSession {
     // Validate E_U (on-curve, non-identity) before touching any key material,
     // closing invalid-curve / small-subgroup attacks on the static branch.
     try {
-      assertValidP256Point(userPub);
+      assertValidP384Point(userPub);
     } catch {
       return this.abort("invalid user ephemeral public key");
     }
@@ -353,7 +353,7 @@ class DroneSession {
     //   Z_2 = d_D * E_U      (static-ephemeral, binds PUF-anchored identity)
     // ikm = Z_1 || Z_2. Both branches must be hard (Gap-DH) for the session
     // secret to be unpredictable — see Theorem 1 in the paper.
-    const staticEcdh = createECDH("prime256v1");
+    const staticEcdh = createECDH("secp384r1");
     staticEcdh.setPrivateKey(dScalar);
     const ephEcdh = ecdhKeygenRaw();
     const dronePub = ephEcdh.getPublicKey();
@@ -645,7 +645,7 @@ class DroneSession {
     if (ctrl.epoch !== this.state.epoch + 1) return; // bad epoch — ignore
     const peerPub = Buffer.from(ctrl.ePub, "base64");
     try {
-      assertValidP256Point(peerPub);
+      assertValidP384Point(peerPub);
     } catch {
       return; // invalid rekey ephemeral — ignore
     }

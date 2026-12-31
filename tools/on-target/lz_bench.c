@@ -1,8 +1,8 @@
 /*
  * lz_bench.c -- on-target micro-benchmark for the LiteZero AKE primitives.
  *
- * Times every cryptographic primitive the LiteZero handshake uses (P-256
- * ECDSA / ECDH, HKDF-SHA256, HMAC-SHA256, SHA-256, AES-256-GCM) plus two
+ * Times every cryptographic primitive the LiteZero handshake uses (P-384
+ * ECDSA / ECDH, HKDF-SHA384, HMAC-SHA384, SHA-384, AES-256-GCM) plus two
  * composites, `drone_stage` and `user_stage`, that reproduce the exact
  * primitive mix of one handshake on each side (README.md has the breakdown).
  *
@@ -21,7 +21,7 @@
  * and input buffers are generated once in fixture_init() before timing.  The
  * algorithm implementations are fetched once at start-up, as a real program
  * does, so the per-call provider lookup of the OpenSSL 3 legacy accessors
- * (EVP_sha256(), EVP_aes_256_gcm()) is not part of the measurement.
+ * (EVP_sha384(), EVP_aes_256_gcm()) is not part of the measurement.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -50,9 +50,14 @@
 #endif
 
 /* Sizes that model the LiteZero handshake messages. */
-#define TOKEN_LEN      500   /* cloud-signed authorisation token, bytes      */
-#define TRANSCRIPT_LEN 700   /* handshake transcript hashed by both parties  */
-#define SIG_MAX        80    /* DER ECDSA-P256 signature is at most 72 bytes */
+#define TOKEN_LEN      544   /* cloud-signed authorisation token, bytes      */
+#define TRANSCRIPT_LEN 872   /* handshake transcript hashed by both parties  */
+#define SIG_MAX        112   /* DER ECDSA-P384 signature is at most 104 bytes */
+#define HLEN           48    /* SHA-384 output; also the HMAC key length     */
+#define ZLEN           48    /* P-384 x-coordinate / scalar                  */
+#define MASTER_LEN     (32 + HLEN)  /* K_s || K_m                            */
+#define INFO_LEN       (18 + HLEN)  /* "litezero/v1/master" || transcript    */
+#define MACMSG_LEN     (HLEN + 8)   /* transcript || label (at most 8 bytes) */
 #define GCM_IV         12
 #define GCM_TAG        16
 #define AAD_LEN        32
@@ -85,24 +90,24 @@ static uint64_t now_ns(void)
 }
 
 /* ---- fetched algorithm implementations (fetched once, see header) ------- */
-static EVP_MD     *g_sha256;   /* "SHA256"      */
+static EVP_MD     *g_sha384;   /* "SHA384"      */
 static EVP_CIPHER *g_aes_gcm;  /* "AES-256-GCM" */
 static EVP_KDF    *g_hkdf;     /* "HKDF"        */
 static EVP_MAC    *g_hmac;     /* "HMAC"        */
 
 static void algos_fetch(void)
 {
-    g_sha256  = EVP_MD_fetch(NULL, "SHA256", NULL);
+    g_sha384  = EVP_MD_fetch(NULL, "SHA384", NULL);
     g_aes_gcm = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
     g_hkdf    = EVP_KDF_fetch(NULL, "HKDF", NULL);
     g_hmac    = EVP_MAC_fetch(NULL, "HMAC", NULL);
-    if (!g_sha256 || !g_aes_gcm || !g_hkdf || !g_hmac)
-        die_ssl("fetching SHA256 / AES-256-GCM / HKDF / HMAC");
+    if (!g_sha384 || !g_aes_gcm || !g_hkdf || !g_hmac)
+        die_ssl("fetching SHA384 / AES-256-GCM / HKDF / HMAC");
 }
 
 static void algos_free(void)
 {
-    EVP_MD_free(g_sha256);
+    EVP_MD_free(g_sha384);
     EVP_CIPHER_free(g_aes_gcm);
     EVP_KDF_free(g_hkdf);
     EVP_MAC_free(g_hmac);
@@ -112,16 +117,16 @@ static void algos_free(void)
  * Each is one complete call (context alloc + init + compute + free) and is
  * shared by the single-op and the composite benchmarks. */
 
-/* P-256 key pair; used for both ECDSA and ECDH (same curve, same cost). */
-static EVP_PKEY *p256_keygen(void)
+/* P-384 key pair; used for both ECDSA and ECDH (same curve, same cost). */
+static EVP_PKEY *p384_keygen(void)
 {
-    EVP_PKEY *k = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+    EVP_PKEY *k = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-384");
     if (!k)
-        die_ssl("EVP_PKEY_Q_keygen(EC, P-256)");
+        die_ssl("EVP_PKEY_Q_keygen(EC, P-384)");
     return k;
 }
 
-/* ECDSA-P256 with SHA-256 over msg; returns the DER signature length. */
+/* ECDSA-P384 with SHA-384 over msg; returns the DER signature length. */
 static size_t ecdsa_sign(EVP_PKEY *key, const uint8_t *msg, size_t msglen,
                          uint8_t sig[SIG_MAX])
 {
@@ -129,9 +134,9 @@ static size_t ecdsa_sign(EVP_PKEY *key, const uint8_t *msg, size_t msglen,
     size_t siglen = SIG_MAX;
     if (!c)
         die_ssl("EVP_MD_CTX_new");
-    if (EVP_DigestSignInit(c, NULL, g_sha256, NULL, key) != 1 ||
+    if (EVP_DigestSignInit(c, NULL, g_sha384, NULL, key) != 1 ||
         EVP_DigestSign(c, sig, &siglen, msg, msglen) != 1)
-        die_ssl("EVP_DigestSign (ECDSA-P256/SHA-256)");
+        die_ssl("EVP_DigestSign (ECDSA-P384/SHA-384)");
     EVP_MD_CTX_free(c);
     return siglen;
 }
@@ -143,7 +148,7 @@ static void ecdsa_verify(EVP_PKEY *key, const uint8_t *msg, size_t msglen,
     int r;
     if (!c)
         die_ssl("EVP_MD_CTX_new");
-    if (EVP_DigestVerifyInit(c, NULL, g_sha256, NULL, key) != 1)
+    if (EVP_DigestVerifyInit(c, NULL, g_sha384, NULL, key) != 1)
         die_ssl("EVP_DigestVerifyInit");
     r = EVP_DigestVerify(c, sig, siglen, msg, msglen);
     EVP_MD_CTX_free(c);
@@ -151,16 +156,16 @@ static void ecdsa_verify(EVP_PKEY *key, const uint8_t *msg, size_t msglen,
         die_ssl("EVP_DigestVerify (signature did not verify)");
 }
 
-/* ECDH: out = priv * peer_pub (32-byte x-coordinate), one scalar
+/* ECDH: out = priv * peer_pub (48-byte x-coordinate), one scalar
  * multiplication, preceded by the on-curve check of the peer point
  * (EVP_PKEY_public_check_quick) that a handshake must perform.
  * With full != 0 the peer is instead handed to EVP_PKEY_derive_set_peer(),
  * whose OpenSSL 3.0 default is a *full* public-key check that costs a second
  * scalar multiplication; `ecdh_derive_fullcheck` reports that stock cost. */
-static void ecdh_derive_ex(EVP_PKEY *priv, EVP_PKEY *peer, uint8_t out[32], int full)
+static void ecdh_derive_ex(EVP_PKEY *priv, EVP_PKEY *peer, uint8_t out[ZLEN], int full)
 {
     EVP_PKEY_CTX *c;
-    size_t outlen = 32;
+    size_t outlen = ZLEN;
     if (!full) {
         EVP_PKEY_CTX *pc = EVP_PKEY_CTX_new_from_pkey(NULL, peer, NULL);
         if (!pc || EVP_PKEY_public_check_quick(pc) != 1)
@@ -172,15 +177,15 @@ static void ecdh_derive_ex(EVP_PKEY *priv, EVP_PKEY *peer, uint8_t out[32], int 
         die_ssl("EVP_PKEY_CTX_new_from_pkey");
     if (EVP_PKEY_derive_init(c) != 1 ||
         EVP_PKEY_derive_set_peer_ex(c, peer, full) != 1 ||
-        EVP_PKEY_derive(c, out, &outlen) != 1 || outlen != 32)
-        die_ssl("EVP_PKEY_derive (ECDH-P256)");
+        EVP_PKEY_derive(c, out, &outlen) != 1 || outlen != ZLEN)
+        die_ssl("EVP_PKEY_derive (ECDH-P384)");
     EVP_PKEY_CTX_free(c);
 }
 #define ecdh_derive(priv, peer, out) ecdh_derive_ex((priv), (peer), (out), 0)
 
-/* HKDF-SHA256 extract+expand (RFC 5869).  saltlen == 0 means "no salt",
+/* HKDF-SHA384 extract+expand (RFC 5869).  saltlen == 0 means "no salt",
  * which RFC 5869 defines as a zero salt of HashLen bytes. */
-static void hkdf_sha256(const uint8_t *ikm, size_t ikmlen,
+static void hkdf_sha384(const uint8_t *ikm, size_t ikmlen,
                         const uint8_t *salt, size_t saltlen,
                         const uint8_t *info, size_t infolen,
                         uint8_t *out, size_t outlen)
@@ -190,44 +195,44 @@ static void hkdf_sha256(const uint8_t *ikm, size_t ikmlen,
     int i = 0;
     if (!c)
         die_ssl("EVP_KDF_CTX_new(HKDF)");
-    p[i++] = OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, (char *)"SHA256", 0);
+    p[i++] = OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, (char *)"SHA384", 0);
     p[i++] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, (void *)ikm, ikmlen);
     if (saltlen > 0)
         p[i++] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, (void *)salt, saltlen);
     p[i++] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, (void *)info, infolen);
     p[i] = OSSL_PARAM_construct_end();
     if (EVP_KDF_derive(c, out, outlen, p) != 1)
-        die_ssl("EVP_KDF_derive (HKDF-SHA256)");
+        die_ssl("EVP_KDF_derive (HKDF-SHA384)");
     EVP_KDF_CTX_free(c);
 }
 
-static void hmac_sha256(const uint8_t *key, size_t keylen,
-                        const uint8_t *msg, size_t msglen, uint8_t out[32])
+static void hmac_sha384(const uint8_t *key, size_t keylen,
+                        const uint8_t *msg, size_t msglen, uint8_t out[HLEN])
 {
     EVP_MAC_CTX *c = EVP_MAC_CTX_new(g_hmac);
     OSSL_PARAM p[2];
     size_t outl = 0;
     if (!c)
         die_ssl("EVP_MAC_CTX_new(HMAC)");
-    p[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char *)"SHA256", 0);
+    p[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char *)"SHA384", 0);
     p[1] = OSSL_PARAM_construct_end();
     if (EVP_MAC_init(c, key, keylen, p) != 1 ||
         EVP_MAC_update(c, msg, msglen) != 1 ||
-        EVP_MAC_final(c, out, &outl, 32) != 1 || outl != 32)
-        die_ssl("EVP_MAC (HMAC-SHA256)");
+        EVP_MAC_final(c, out, &outl, HLEN) != 1 || outl != HLEN)
+        die_ssl("EVP_MAC (HMAC-SHA384)");
     EVP_MAC_CTX_free(c);
 }
 
-static void sha256(const uint8_t *msg, size_t msglen, uint8_t out[32])
+static void sha384(const uint8_t *msg, size_t msglen, uint8_t out[HLEN])
 {
     EVP_MD_CTX *c = EVP_MD_CTX_new();
     unsigned int outl = 0;
     if (!c)
         die_ssl("EVP_MD_CTX_new");
-    if (EVP_DigestInit_ex(c, g_sha256, NULL) != 1 ||
+    if (EVP_DigestInit_ex(c, g_sha384, NULL) != 1 ||
         EVP_DigestUpdate(c, msg, msglen) != 1 ||
-        EVP_DigestFinal_ex(c, out, &outl) != 1 || outl != 32)
-        die_ssl("EVP_Digest (SHA-256)");
+        EVP_DigestFinal_ex(c, out, &outl) != 1 || outl != HLEN)
+        die_ssl("EVP_Digest (SHA-384)");
     EVP_MD_CTX_free(c);
 }
 
@@ -279,14 +284,14 @@ static struct {
 
     uint8_t token[TOKEN_LEN];            /* cloud token, signed below        */
     uint8_t token_sig[SIG_MAX];  size_t token_sig_len;
-    uint8_t digest[32];                  /* 32-byte message for sign/verify  */
+    uint8_t digest[HLEN];                /* 48-byte message for sign/verify  */
     uint8_t digest_sig[SIG_MAX]; size_t digest_sig_len;
     uint8_t transcript[TRANSCRIPT_LEN];  /* hashed by both parties           */
-    uint8_t msg512[512];                 /* sha256_512B input                */
+    uint8_t msg512[512];                 /* sha384_512B input                */
 
-    uint8_t ikm64[64], salt32[32], info64[64];   /* hkdf_64B (master)        */
+    uint8_t ikm96[2 * ZLEN], salt32[32], info[INFO_LEN]; /* hkdf_80B (master) */
     uint8_t ikm32[32], info20[20];               /* hkdf_32B (subkey)        */
-    uint8_t mac_key[32], mac_msg[40];            /* hmac_sha256              */
+    uint8_t mac_key[HLEN], mac_msg[MACMSG_LEN];  /* hmac_sha384              */
 
     uint8_t aes_key[32], iv[GCM_IV], aad[AAD_LEN];
     uint8_t pt16[16],   ct16[16],   tag16[GCM_TAG];
@@ -294,7 +299,7 @@ static struct {
 
     /* puf_unseal_sw: K2 wrapped under K_wrap, then the scalar wrapped under K2 */
     uint8_t kwrap[32], k2[32], k2_iv[GCM_IV], k2_ct[32], k2_tag[GCM_TAG];
-    uint8_t scalar[32], sc_iv[GCM_IV], sc_ct[32], sc_tag[GCM_TAG];
+    uint8_t scalar[ZLEN], sc_iv[GCM_IV], sc_ct[ZLEN], sc_tag[GCM_TAG];
 } F;
 
 /* Scratch output buffers shared by the single-op benchmarks. */
@@ -308,38 +313,38 @@ static void rnd(void *buf, size_t len)
 
 static void fixture_init(void)
 {
-    uint8_t tmp[32];
+    uint8_t tmp[ZLEN];
 
     algos_fetch();
-    F.sign_key   = p256_keygen();
-    F.static_key = p256_keygen();
-    F.peer_key   = p256_keygen();
+    F.sign_key   = p384_keygen();
+    F.static_key = p384_keygen();
+    F.peer_key   = p384_keygen();
 
     rnd(F.token, sizeof F.token);           rnd(F.digest, sizeof F.digest);
     rnd(F.transcript, sizeof F.transcript); rnd(F.msg512, sizeof F.msg512);
-    rnd(F.ikm64, 64);   rnd(F.salt32, 32); rnd(F.info64, 64);
+    rnd(F.ikm96, sizeof F.ikm96); rnd(F.salt32, 32); rnd(F.info, INFO_LEN);
     rnd(F.ikm32, 32);   rnd(F.info20, 20);
-    rnd(F.mac_key, 32); rnd(F.mac_msg, 40);
+    rnd(F.mac_key, HLEN); rnd(F.mac_msg, MACMSG_LEN);
     rnd(F.aes_key, 32); rnd(F.iv, GCM_IV);  rnd(F.aad, AAD_LEN);
     rnd(F.pt16, 16);    rnd(F.pt1k, 1024);
     rnd(F.kwrap, 32);   rnd(F.k2, 32);      rnd(F.k2_iv, GCM_IV);
-    rnd(F.scalar, 32);  rnd(F.sc_iv, GCM_IV);
+    rnd(F.scalar, ZLEN);  rnd(F.sc_iv, GCM_IV);
 
     F.token_sig_len  = ecdsa_sign(F.sign_key, F.token, TOKEN_LEN, F.token_sig);
-    F.digest_sig_len = ecdsa_sign(F.sign_key, F.digest, 32, F.digest_sig);
+    F.digest_sig_len = ecdsa_sign(F.sign_key, F.digest, HLEN, F.digest_sig);
     gcm_seal(F.aes_key, F.iv, F.aad, AAD_LEN, F.pt16, 16, F.ct16, F.tag16);
     gcm_seal(F.aes_key, F.iv, F.aad, AAD_LEN, F.pt1k, 1024, F.ct1k, F.tag1k);
     gcm_seal(F.kwrap, F.k2_iv, F.aad, AAD_LEN, F.k2, 32, F.k2_ct, F.k2_tag);
-    gcm_seal(F.k2, F.sc_iv, F.aad, AAD_LEN, F.scalar, 32, F.sc_ct, F.sc_tag);
+    gcm_seal(F.k2, F.sc_iv, F.aad, AAD_LEN, F.scalar, ZLEN, F.sc_ct, F.sc_tag);
 
     /* Self-test: every fixture must round-trip before anything is timed. */
     ecdsa_verify(F.sign_key, F.token, TOKEN_LEN, F.token_sig, F.token_sig_len);
-    ecdsa_verify(F.sign_key, F.digest, 32, F.digest_sig, F.digest_sig_len);
+    ecdsa_verify(F.sign_key, F.digest, HLEN, F.digest_sig, F.digest_sig_len);
     gcm_open(F.kwrap, F.k2_iv, F.aad, AAD_LEN, F.k2_ct, 32, F.k2_tag, tmp);
     if (memcmp(tmp, F.k2, 32) != 0)
         die("self-test failed: puf_unseal_sw stage 1 plaintext mismatch");
-    gcm_open(F.k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, 32, F.sc_tag, tmp);
-    if (memcmp(tmp, F.scalar, 32) != 0)
+    gcm_open(F.k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, ZLEN, F.sc_tag, tmp);
+    if (memcmp(tmp, F.scalar, ZLEN) != 0)
         die("self-test failed: puf_unseal_sw stage 2 plaintext mismatch");
     gcm_open(F.aes_key, F.iv, F.aad, AAD_LEN, F.ct1k, 1024, F.tag1k, S_buf);
     if (memcmp(S_buf, F.pt1k, 1024) != 0)
@@ -355,15 +360,15 @@ static void fixture_free(void)
 }
 
 /* ---- single-op benchmarks: one iteration each --------------------------- */
-static void b_ecdsa_sign(void)    { ecdsa_sign(F.sign_key, F.digest, 32, S_sig); }
-static void b_ecdsa_verify(void)  { ecdsa_verify(F.sign_key, F.digest, 32, F.digest_sig, F.digest_sig_len); }
-static void b_ecdh_keygen(void)   { EVP_PKEY_free(p256_keygen()); }
+static void b_ecdsa_sign(void)    { ecdsa_sign(F.sign_key, F.digest, HLEN, S_sig); }
+static void b_ecdsa_verify(void)  { ecdsa_verify(F.sign_key, F.digest, HLEN, F.digest_sig, F.digest_sig_len); }
+static void b_ecdh_keygen(void)   { EVP_PKEY_free(p384_keygen()); }
 static void b_ecdh_derive(void)   { ecdh_derive(F.static_key, F.peer_key, S_buf); }
 static void b_ecdh_derive_fc(void){ ecdh_derive_ex(F.static_key, F.peer_key, S_buf, 1); }
-static void b_hkdf_64B(void)      { hkdf_sha256(F.ikm64, 64, F.salt32, 32, F.info64, 64, S_buf, 64); }
-static void b_hkdf_32B(void)      { hkdf_sha256(F.ikm32, 32, NULL, 0, F.info20, 20, S_buf, 32); }
-static void b_hmac_sha256(void)   { hmac_sha256(F.mac_key, 32, F.mac_msg, 40, S_buf); }
-static void b_sha256_512B(void)   { sha256(F.msg512, 512, S_buf); }
+static void b_hkdf_80B(void)      { hkdf_sha384(F.ikm96, 2 * ZLEN, F.salt32, 32, F.info, INFO_LEN, S_buf, MASTER_LEN); }
+static void b_hkdf_32B(void)      { hkdf_sha384(F.ikm32, 32, NULL, 0, F.info20, 20, S_buf, 32); }
+static void b_hmac_sha384(void)   { hmac_sha384(F.mac_key, HLEN, F.mac_msg, MACMSG_LEN, S_buf); }
+static void b_sha384_512B(void)   { sha384(F.msg512, 512, S_buf); }
 static void b_gcm_seal_16B(void)  { gcm_seal(F.aes_key, F.iv, F.aad, AAD_LEN, F.pt16, 16, S_buf, S_tag); }
 static void b_gcm_open_16B(void)  { gcm_open(F.aes_key, F.iv, F.aad, AAD_LEN, F.ct16, 16, F.tag16, S_buf); }
 static void b_gcm_seal_1KB(void)  { gcm_seal(F.aes_key, F.iv, F.aad, AAD_LEN, F.pt1k, 1024, S_buf, S_tag); }
@@ -376,48 +381,48 @@ static void b_puf_unseal_sw(void)
 {
     uint8_t k2[32];
     gcm_open(F.kwrap, F.k2_iv, F.aad, AAD_LEN, F.k2_ct, 32, F.k2_tag, k2);
-    gcm_open(k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, 32, F.sc_tag, S_buf);
+    gcm_open(k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, ZLEN, F.sc_tag, S_buf);
     OPENSSL_cleanse(k2, sizeof k2);
 }
 
 /* ---- composite stages (exact primitive mix of one handshake per side) --- */
 
-/* Shared tail of both stages: transcript hash H; master HKDF (64 B) over
+/* Shared tail of both stages: transcript hash H; master HKDF (80 B) over
  * Z1||Z2 with salt nonceU||nonceD and info label||H; two 32-byte subkeys
  * (empty salt); the two finished MACs HMAC(km, H||label). */
-static void key_schedule(const uint8_t z[64])
+static void key_schedule(const uint8_t z[2 * ZLEN])
 {
-    uint8_t h[32], info[64], master[64], k1[32], k2[32], mm[40], mac[32];
+    uint8_t h[HLEN], info[INFO_LEN], master[MASTER_LEN], k1[32], k2[32], mm[MACMSG_LEN], mac[HLEN];
 
-    sha256(F.transcript, TRANSCRIPT_LEN, h);
-    memcpy(info, F.info64, 32);  memcpy(info + 32, h, 32);
-    hkdf_sha256(z, 64, F.salt32, 32, info, 64, master, 64);          /* master */
-    hkdf_sha256(master, 32, NULL, 0, F.info20, 20, k1, 32);          /* k_u2d  */
-    hkdf_sha256(master, 32, NULL, 0, F.info20, 20, k2, 32);          /* k_d2u  */
-    memcpy(mm, h, 32);  memcpy(mm + 32, F.mac_msg, 8);
-    hmac_sha256(master + 32, 32, mm, 40, mac);                       /* tau_D  */
-    hmac_sha256(master + 32, 32, mm, 40, mac);                       /* tau_U  */
+    sha384(F.transcript, TRANSCRIPT_LEN, h);
+    memcpy(info, F.info, 18);  memcpy(info + 18, h, HLEN);
+    hkdf_sha384(z, 2 * ZLEN, F.salt32, 32, info, INFO_LEN, master, MASTER_LEN); /* master */
+    hkdf_sha384(master, 32, NULL, 0, F.info20, 20, k1, 32);          /* k_u2d  */
+    hkdf_sha384(master, 32, NULL, 0, F.info20, 20, k2, 32);          /* k_d2u  */
+    memcpy(mm, h, HLEN);  memcpy(mm + HLEN, F.mac_msg, 8);
+    hmac_sha384(master + 32, HLEN, mm, MACMSG_LEN, mac);                       /* tau_D  */
+    hmac_sha384(master + 32, HLEN, mm, MACMSG_LEN, mac);                       /* tau_U  */
     OPENSSL_cleanse(master, sizeof master);
     OPENSSL_cleanse(k1, sizeof k1);
     OPENSSL_cleanse(k2, sizeof k2);
 }
 
-/* drone_stage = 1 ECDSA verify (500-B token) + 1 ECDSA verify (32-B digest)
- *             + 2 AES-GCM opens (32 B each, software half of the PUF unwrap)
+/* drone_stage = 1 ECDSA verify (544-B token) + 1 ECDSA verify (48-B digest)
+ *             + 2 AES-GCM opens (32 B and 48 B, software half of the PUF unwrap)
  *             + 1 ECDH keygen + 2 ECDH derives (Z1 = e_D*E_U, Z2 = d_D*E_U)
- *             + 1 SHA-256 (700 B) + 3 HKDF + 2 HMAC-SHA256 */
+ *             + 1 SHA-384 (872 B) + 3 HKDF + 2 HMAC-SHA384 */
 static void b_drone_stage(void)
 {
-    uint8_t k2[32], d[32], z[64];
+    uint8_t k2[32], d[ZLEN], z[2 * ZLEN];
     EVP_PKEY *eph;
 
     ecdsa_verify(F.sign_key, F.token, TOKEN_LEN, F.token_sig, F.token_sig_len);
-    ecdsa_verify(F.sign_key, F.digest, 32, F.digest_sig, F.digest_sig_len);
+    ecdsa_verify(F.sign_key, F.digest, HLEN, F.digest_sig, F.digest_sig_len);
     gcm_open(F.kwrap, F.k2_iv, F.aad, AAD_LEN, F.k2_ct, 32, F.k2_tag, k2);
-    gcm_open(k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, 32, F.sc_tag, d);
-    eph = p256_keygen();
+    gcm_open(k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, ZLEN, F.sc_tag, d);
+    eph = p384_keygen();
     ecdh_derive(eph, F.peer_key, z);
-    ecdh_derive(F.static_key, F.peer_key, z + 32);
+    ecdh_derive(F.static_key, F.peer_key, z + ZLEN);
     EVP_PKEY_free(eph);
     key_schedule(z);
     OPENSSL_cleanse(k2, sizeof k2);
@@ -425,24 +430,108 @@ static void b_drone_stage(void)
     OPENSSL_cleanse(z, sizeof z);
 }
 
-/* user_stage = 2 ECDSA signs (32-B digests: cloud request, hello PoP)
- *            + 1 ECDSA verify (500-B token, sigma_C)
+/* user_stage = 2 ECDSA signs (48-B digests: cloud request, hello PoP)
+ *            + 1 ECDSA verify (544-B token, sigma_C)
  *            + 1 ECDH keygen + 2 ECDH derives (e_U*E_D, e_U*D_D)
- *            + 1 SHA-256 (700 B) + 3 HKDF + 2 HMAC-SHA256 */
+ *            + 1 SHA-384 (872 B) + 3 HKDF + 2 HMAC-SHA384 */
 static void b_user_stage(void)
 {
-    uint8_t sig[SIG_MAX], z[64];
+    uint8_t sig[SIG_MAX], z[2 * ZLEN];
     EVP_PKEY *eph;
 
-    ecdsa_sign(F.sign_key, F.digest, 32, sig);
+    ecdsa_sign(F.sign_key, F.digest, HLEN, sig);
     ecdsa_verify(F.sign_key, F.token, TOKEN_LEN, F.token_sig, F.token_sig_len);
-    eph = p256_keygen();
-    ecdsa_sign(F.sign_key, F.digest, 32, sig);
+    eph = p384_keygen();
+    ecdsa_sign(F.sign_key, F.digest, HLEN, sig);
     ecdh_derive(eph, F.peer_key, z);
-    ecdh_derive(eph, F.static_key, z + 32);
+    ecdh_derive(eph, F.static_key, z + ZLEN);
     EVP_PKEY_free(eph);
     key_schedule(z);
     OPENSSL_cleanse(z, sizeof z);
+}
+
+/* ---- the same handshake cut at its message boundaries ---------------------
+ * Six stages in protocol order; together they hold the primitives of the cloud,
+ * user, and drone for one authorized handshake (no PUF regeneration, parsing,
+ * policy, caches, or transport). */
+static void schedule_to(const uint8_t z[2 * ZLEN], uint8_t h[HLEN], uint8_t km[HLEN])
+{
+    uint8_t info[INFO_LEN], master[MASTER_LEN], k1[32], k2[32];
+    sha384(F.transcript, TRANSCRIPT_LEN, h);
+    memcpy(info, F.info, 18);  memcpy(info + 18, h, HLEN);
+    hkdf_sha384(z, 2 * ZLEN, F.salt32, 32, info, INFO_LEN, master, MASTER_LEN);
+    hkdf_sha384(master, 32, NULL, 0, F.info20, 20, k1, 32);
+    hkdf_sha384(master, 32, NULL, 0, F.info20, 20, k2, 32);
+    memcpy(km, master + 32, HLEN);
+    OPENSSL_cleanse(master, sizeof master);
+    OPENSSL_cleanse(k1, sizeof k1);
+    OPENSSL_cleanse(k2, sizeof k2);
+}
+static void finished_mac(const uint8_t km[HLEN], const uint8_t h[HLEN], uint8_t mac[HLEN])
+{
+    uint8_t mm[MACMSG_LEN];
+    memcpy(mm, h, HLEN);  memcpy(mm + HLEN, F.mac_msg, 8);
+    hmac_sha384(km, HLEN, mm, MACMSG_LEN, mac);
+}
+static volatile int g_sink;
+
+/* U1: ephemeral key generation + signature on the authorization request */
+static void b_st_user_request(void)
+{
+    uint8_t sig[SIG_MAX];
+    EVP_PKEY_free(p384_keygen());
+    ecdsa_sign(F.sign_key, F.digest, HLEN, sig);
+}
+/* C: verify the request, sign the token */
+static void b_st_cloud(void)
+{
+    uint8_t sig[SIG_MAX];
+    ecdsa_verify(F.sign_key, F.digest, HLEN, F.digest_sig, F.digest_sig_len);
+    ecdsa_sign(F.sign_key, F.token, TOKEN_LEN, sig);
+}
+/* U2: verify the token signature, sign the hello */
+static void b_st_user_hello(void)
+{
+    uint8_t sig[SIG_MAX];
+    ecdsa_verify(F.sign_key, F.token, TOKEN_LEN, F.token_sig, F.token_sig_len);
+    ecdsa_sign(F.sign_key, F.digest, HLEN, sig);
+}
+/* D1: two signature checks, two GCM opens, keygen, two ECDH, schedule, tau_D */
+static void b_st_drone_hello(void)
+{
+    uint8_t k2[32], d[ZLEN], z[2 * ZLEN], h[HLEN], km[HLEN], mac[HLEN];
+    EVP_PKEY *eph;
+    ecdsa_verify(F.sign_key, F.token, TOKEN_LEN, F.token_sig, F.token_sig_len);
+    ecdsa_verify(F.sign_key, F.digest, HLEN, F.digest_sig, F.digest_sig_len);
+    gcm_open(F.kwrap, F.k2_iv, F.aad, AAD_LEN, F.k2_ct, 32, F.k2_tag, k2);
+    gcm_open(k2, F.sc_iv, F.aad, AAD_LEN, F.sc_ct, ZLEN, F.sc_tag, d);
+    eph = p384_keygen();
+    ecdh_derive(eph, F.peer_key, z);
+    ecdh_derive(F.static_key, F.peer_key, z + ZLEN);
+    EVP_PKEY_free(eph);
+    schedule_to(z, h, km);
+    finished_mac(km, h, mac);
+    OPENSSL_cleanse(k2, sizeof k2);  OPENSSL_cleanse(d, sizeof d);
+    OPENSSL_cleanse(z, sizeof z);    OPENSSL_cleanse(km, sizeof km);
+}
+/* U3: two ECDH, schedule, check tau_D, compute tau_U */
+static void b_st_user_finish(void)
+{
+    uint8_t z[2 * ZLEN], h[HLEN], km[HLEN], mac[HLEN];
+    ecdh_derive(F.static_key, F.peer_key, z);
+    ecdh_derive(F.static_key, F.sign_key, z + ZLEN);
+    schedule_to(z, h, km);
+    finished_mac(km, h, mac);
+    g_sink = CRYPTO_memcmp(mac, F.digest, HLEN);
+    finished_mac(km, h, mac);
+    OPENSSL_cleanse(z, sizeof z);  OPENSSL_cleanse(km, sizeof km);
+}
+/* D2: check tau_U (the directional keys were derived in D1) */
+static void b_st_drone_ack(void)
+{
+    uint8_t mac[HLEN];
+    finished_mac(F.mac_key, F.digest, mac);
+    g_sink = CRYPTO_memcmp(mac, F.digest, HLEN);
 }
 
 static const struct { const char *name; void (*fn)(void); } BENCHES[] = {
@@ -451,10 +540,10 @@ static const struct { const char *name; void (*fn)(void); } BENCHES[] = {
     { "ecdh_keygen",           b_ecdh_keygen    },
     { "ecdh_derive",           b_ecdh_derive    },
     { "ecdh_derive_fullcheck", b_ecdh_derive_fc },
-    { "hkdf_64B",              b_hkdf_64B       },
+    { "hkdf_80B",              b_hkdf_80B       },
     { "hkdf_32B",              b_hkdf_32B       },
-    { "hmac_sha256",           b_hmac_sha256    },
-    { "sha256_512B",           b_sha256_512B    },
+    { "hmac_sha384",           b_hmac_sha384    },
+    { "sha384_512B",           b_sha384_512B    },
     { "aes_gcm_seal_16B",      b_gcm_seal_16B   },
     { "aes_gcm_open_16B",      b_gcm_open_16B   },
     { "aes_gcm_seal_1KB",      b_gcm_seal_1KB   },
@@ -462,6 +551,12 @@ static const struct { const char *name; void (*fn)(void); } BENCHES[] = {
     { "puf_unseal_sw",         b_puf_unseal_sw  },
     { "drone_stage",           b_drone_stage    },
     { "user_stage",            b_user_stage     },
+    { "st1_user_request",      b_st_user_request },
+    { "st2_cloud",             b_st_cloud        },
+    { "st3_user_hello",        b_st_user_hello   },
+    { "st4_drone_hello",       b_st_drone_hello  },
+    { "st5_user_finish",       b_st_user_finish  },
+    { "st6_drone_ack",         b_st_drone_ack    },
 };
 #define N_BENCHES ((int)(sizeof BENCHES / sizeof BENCHES[0]))
 

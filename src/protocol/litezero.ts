@@ -5,8 +5,8 @@
 
 import {
   hkdf,
-  hmacSha256,
-  sha256,
+  hmacSha384,
+  sha384,
   deriveSubkey,
   timingSafeEqual as ctEqual,
 } from "../crypto/primitives.ts";
@@ -42,7 +42,7 @@ export function authorizeDigest(
   nonceUb64: string,
   ts: number,
 ): Buffer {
-  return sha256(
+  return sha384(
     Buffer.concat([
       Buffer.from("lz/authz/v1", "utf8"),
       Buffer.from(`${userId}|${droneId}|${nonceUb64}|${ts}`, "utf8"),
@@ -61,7 +61,7 @@ export function helloSigDigest(
   userPub: Buffer,
   nonceU: Buffer,
 ): Buffer {
-  return sha256(
+  return sha384(
     Buffer.concat([
       Buffer.from("lz/hello/v1", "utf8"),
       tokenBytes,
@@ -79,7 +79,7 @@ export function helloSigDigest(
  * stolen sk_C. Domain-separated from helloSigDigest.
  */
 export function droneIdentityDigest(droneId: string, dronePub: Buffer): Buffer {
-  return sha256(
+  return sha384(
     Buffer.concat([
       Buffer.from("lz/drone-id/v1", "utf8"),
       Buffer.from(droneId, "utf8"),
@@ -100,7 +100,7 @@ export interface TranscriptInput {
 
 /** Hash the full handshake transcript (includes user's PoP signature). */
 export function transcriptHash(t: TranscriptInput): Buffer {
-  return sha256(
+  return sha384(
     Buffer.concat([
       t.tokenBytes,
       t.cloudSig,
@@ -119,7 +119,7 @@ export function transcriptHash(t: TranscriptInput): Buffer {
  * the HKDF info alongside the fixed master label (the TLS 1.3 pattern), so two
  * sessions with different transcripts evaluate HKDF on different inputs; equal
  * keys would require an HKDF output collision (negligible, not impossible).
- * The finished MACs over the transcript remain as explicit key confirmation. The 64-byte HKDF master is split into a session
+ * The finished MACs over the transcript remain as explicit key confirmation. The 80-byte HKDF master is split into a session
  * root (ks) and a MAC key (km); ks seeds the two directional subkeys and is
  * then discarded. The master (root ks included) is zeroized before returning,
  * and only an independent copy of km escapes — so the caller only has to wipe
@@ -133,7 +133,7 @@ export function deriveSessionKeys(
 ): { km: Buffer; kU2D: Buffer; kD2U: Buffer } {
   const salt = Buffer.concat([nonceU, nonceD]);
   const info = Buffer.concat([Buffer.from(`${KDF_LABEL}/master`, "utf8"), transcript]);
-  const master = hkdf(ecdhSecret, salt, info, 64);
+  const master = hkdf(ecdhSecret, salt, info, 80);
   const ks = master.subarray(0, 32);
   // deriveSubkey runs HKDF again, so the subkeys are independent buffers and
   // ks itself never needs to leave this function.
@@ -141,14 +141,14 @@ export function deriveSessionKeys(
   const kD2U = deriveSubkey(ks, "d2u");
   // Copy km out before wiping the master; the copy is the only session secret
   // that outlives this call besides the directional subkeys.
-  const km = Buffer.from(master.subarray(32, 64));
+  const km = Buffer.from(master.subarray(32, 80));
   master.fill(0); // zeroizes both ks and the original km bytes
   salt.fill(0);
   return { km, kU2D, kD2U };
 }
 
 export function macWithLabel(km: Buffer, transcript: Buffer, label: string): Buffer {
-  return hmacSha256(km, Buffer.concat([transcript, Buffer.from(label, "utf8")]));
+  return hmacSha384(km, Buffer.concat([transcript, Buffer.from(label, "utf8")]));
 }
 
 /**
@@ -189,7 +189,7 @@ export function deriveRekeyKeys(
 
 /** Digest the cloud signs to attest a policy update for a drone (push). */
 export function policyDigest(droneId: string, scope: string[], ts: number): Buffer {
-  return sha256(
+  return sha384(
     Buffer.concat([
       Buffer.from("lz/policy/v1", "utf8"),
       Buffer.from(droneId, "utf8"),

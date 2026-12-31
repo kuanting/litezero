@@ -256,7 +256,7 @@ export async function attackForgedRefresh(): Promise<AttackResult> {
 
   // A forged policy push (bad signature) revoking control must be rejected, so
   // commands keep working.
-  await session.applyPolicy({ scope: [], ts: Date.now(), sig: randBytes(64).toString("base64") });
+  await session.applyPolicy({ scope: [], ts: Date.now(), sig: randBytes(96).toString("base64") });
   const stillWorks = await new Promise<boolean>((resolve) => {
     let done = false;
     session.onFrame(() => {

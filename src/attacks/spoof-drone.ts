@@ -24,7 +24,7 @@ export async function attackSpoofDrone(): Promise<AttackResult> {
           kind: "finish",
           dronePub: eph.pub.toString("base64"),
           nonceD: randBytes(16).toString("base64"),
-          macD: randBytes(32).toString("base64"),
+          macD: randBytes(48).toString("base64"),
         }),
       );
     });

@@ -3,7 +3,7 @@
 import {
   aesGcmDecrypt,
   aesGcmEncrypt,
-  assertValidP256Point,
+  assertValidP384Point,
   ecdhSharedSecret,
   ephemeralEcdh,
   destroyEcdh,
@@ -245,7 +245,7 @@ export async function runUserHandshake(params: {
   // Validate E_D (on-curve, non-identity) explicitly before any scalar
   // multiplication (Algorithm 2 step 15); ecdhSharedSecret re-checks it.
   try {
-    assertValidP256Point(dronePub);
+    assertValidP384Point(dronePub);
   } catch {
     link.close();
     throw new Error("invalid drone ephemeral public key");
@@ -435,7 +435,7 @@ export async function runUserHandshake(params: {
       pendingRekey = null;
       // Explicit point validation of the drone's rekey ephemeral (mirrors the
       // drone-side check in handleRekeyInit); ecdhSharedSecret re-checks it.
-      assertValidP256Point(dronePub2);
+      assertValidP384Point(dronePub2);
       const ikm2 = ecdhSharedSecret(eph2, dronePub2);
       const next = deriveRekeyKeys(ikm2, transcript, target);
       ikm2.fill(0);

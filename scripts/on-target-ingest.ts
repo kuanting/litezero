@@ -30,14 +30,14 @@ const nodeHandshake = nodeBench?.results?.find((r: { op: string }) => r.op === "
 
 const byOp = Object.fromEntries(rows.map((r) => [r.op, r]));
 const LABELS: Array<[string, string]> = [
-  ["ecdsa_sign", "ECDSA sign (P-256)"],
-  ["ecdsa_verify", "ECDSA verify (P-256)"],
+  ["ecdsa_sign", "ECDSA sign (P-384)"],
+  ["ecdsa_verify", "ECDSA verify (P-384)"],
   ["ecdh_keygen", "ECDH key generation"],
   ["ecdh_derive", "ECDH scalar multiplication + point check"],
-  ["hkdf_64B", "HKDF-SHA256, 64-B output (master)"],
-  ["hkdf_32B", "HKDF-SHA256, 32-B output (subkey)"],
-  ["hmac_sha256", "HMAC-SHA256 (confirmation tag)"],
-  ["sha256_512B", "SHA-256, 512 B"],
+  ["hkdf_80B", "HKDF-SHA384, 80-B output (master)"],
+  ["hkdf_32B", "HKDF-SHA384, 32-B output (subkey)"],
+  ["hmac_sha384", "HMAC-SHA384 (confirmation tag)"],
+  ["sha384_512B", "SHA-384, 512 B"],
   ["aes_gcm_seal_16B", "AES-256-GCM seal, 16 B"],
   ["aes_gcm_open_16B", "AES-256-GCM open, 16 B"],
   ["aes_gcm_seal_1KB", "AES-256-GCM seal, 1 KiB"],

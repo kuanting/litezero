@@ -27,7 +27,7 @@ import { performance } from "node:perf_hooks";
 import { CloudService, startCloudServer } from "../src/services/cloud.ts";
 import { attachDrone, enrollDrone } from "../src/services/drone.ts";
 import { httpCloudClient, runUserHandshake, type UserIdentity } from "../src/services/user.ts";
-import { exportPublicJwk, generateSigningKey, sha256 } from "../src/crypto/primitives.ts";
+import { exportPublicJwk, generateSigningKey, sha384 } from "../src/crypto/primitives.ts";
 import { generatePufSeed } from "../src/crypto/puf.ts";
 import { wsConnect, wsListen } from "../src/transport/websocket.ts";
 
@@ -104,7 +104,7 @@ function runCloud(a: Args): void {
   const userPub = createPublicKey(createPrivateKey(b.userKeyPem));
   cloud.registerUser({
     userId: b.userId,
-    passwordHash: sha256(Buffer.from("e2e", "utf8")).toString("base64"),
+    passwordHash: sha384(Buffer.from("e2e", "utf8")).toString("base64"),
     verifyKeyJwk: exportPublicJwk(userPub),
   });
   cloud.registerDrone({

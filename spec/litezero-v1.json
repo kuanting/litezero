@@ -1,12 +1,12 @@
 {
   "$comment": "Authoritative constants of the LiteZero v1 wire and key-schedule specification. scripts/spec-check.ts verifies the code against this file and emits the paper's constants table.",
   "version": "litezero/v1",
-  "hash": "SHA-256",
-  "mac": "HMAC-SHA256",
-  "kdf": "HKDF-SHA256 (RFC 5869, extract-then-expand on every call; an empty salt is HashLen = 32 zero bytes)",
+  "hash": "SHA-384",
+  "mac": "HMAC-SHA384",
+  "kdf": "HKDF-SHA384 (RFC 5869, extract-then-expand on every call; an empty salt is HashLen = 48 zero bytes)",
   "aead": "AES-256-GCM (SP 800-38D, 96-bit IV, 128-bit tag)",
-  "signature": "ECDSA over P-256 with SHA-256, DER-encoded (FIPS 186-5)",
-  "ecdh": "P-256 x-coordinate (SP 800-56A), uncompressed 65-byte points on the wire",
+  "signature": "ECDSA over P-384 with SHA-384, DER-encoded (FIPS 186-5)",
+  "ecdh": "P-384 x-coordinate (SP 800-56A), uncompressed 97-byte points on the wire",
   "labels": {
     "kdf_base": "litezero/v1",
     "authorize_digest": "lz/authz/v1",
@@ -32,20 +32,20 @@
     "litezero/blackkey/v1", "litezero/v1/kw", "litezero/v1/kek", "litezero/v1/kek-tag"
   ],
   "digests": {
-    "authorize": "SHA-256( \"lz/authz/v1\" || userId '|' droneId '|' nonceU_base64 '|' ts )  -- signed by sk_U (message 1)",
-    "hello": "SHA-256( \"lz/hello/v1\" || tokenBytes || E_U || nonceU )  -- signed by sk_U (message 3), verified against the pinned vk_U",
-    "drone_identity": "SHA-256( \"lz/drone-id/v1\" || droneId || Q_D )  -- signed by the offline owner key at enrollment",
-    "policy": "SHA-256( \"lz/policy/v1\" || droneId || scope.join(',') || ts )  -- signed by sk_C",
+    "authorize": "SHA-384( \"lz/authz/v1\" || userId '|' droneId '|' nonceU_base64 '|' ts )  -- signed by sk_U (message 1)",
+    "hello": "SHA-384( \"lz/hello/v1\" || tokenBytes || E_U || nonceU )  -- signed by sk_U (message 3), verified against the pinned vk_U",
+    "drone_identity": "SHA-384( \"lz/drone-id/v1\" || droneId || Q_D )  -- signed by the offline owner key at enrollment",
+    "policy": "SHA-384( \"lz/policy/v1\" || droneId || scope.join(',') || ts )  -- signed by sk_C",
     "token": "ECDSA_{sk_C}( tokenBytes ) with no label; tokenBytes = canonical JSON with keys in the order droneId, dronePubKey, exp, iat, nonceU, policy, userId",
-    "transcript": "SHA-256( tokenBytes || sigma_C || E_U || nonceU || sigma_U || E_D || nonceD )  -- plain concatenation, all fields fixed-length except tokenBytes and the DER signatures, which are self-delimiting"
+    "transcript": "SHA-384( tokenBytes || sigma_C || E_U || nonceU || sigma_U || E_D || nonceD )  -- plain concatenation, all fields fixed-length except tokenBytes and the DER signatures, which are self-delimiting"
   },
   "key_schedule": {
-    "ikm": "Z_1 || Z_2 with Z_1 = x(e_D * E_U) = x(e_U * E_D) and Z_2 = x(d_D * E_U) = x(e_U * Q_D), 32 bytes each",
-    "master": "HKDF(ikm, salt = nonceU || nonceD (32 bytes), info = \"litezero/v1/master\" || transcript (18 + 32 bytes), L = 64)",
-    "split": "K_s = master[0..32), K_m = master[32..64)",
+    "ikm": "Z_1 || Z_2 with Z_1 = x(e_D * E_U) = x(e_U * E_D) and Z_2 = x(d_D * E_U) = x(e_U * Q_D), 48 bytes each",
+    "master": "HKDF(ikm, salt = nonceU || nonceD (32 bytes), info = \"litezero/v1/master\" || transcript (18 + 48 bytes), L = 80)",
+    "split": "K_s = master[0..32), K_m = master[32..80)",
     "directional": "k_{U->D} = HKDF(K_s, salt = empty, info = \"litezero/v1/u2d\", 32); k_{D->U} = HKDF(K_s, salt = empty, info = \"litezero/v1/d2u\", 32)",
     "confirmation": "tau_D = HMAC_{K_m}( transcript || \"drone\" ); tau_U = HMAC_{K_m}( transcript || \"user\" )",
-    "rekey": "k' = HKDF(Z'_ee, salt = transcript (32 bytes), info = \"litezero/v1/rekey/<epoch>\", 32); k'_{U->D} = HKDF(k', empty, \"litezero/v1/rekey/<epoch>/u2d\", 32); k'_{D->U} likewise with /d2u",
+    "rekey": "k' = HKDF(Z'_ee, salt = transcript (48 bytes), info = \"litezero/v1/rekey/<epoch>\", 32); k'_{U->D} = HKDF(k', empty, \"litezero/v1/rekey/<epoch>/u2d\", 32); k'_{D->U} likewise with /d2u",
     "puf_kek": "K_D = HKDF(w, salt = helper.salt (32 bytes), info = \"litezero/v1/kek\", 32), w = recovered 1533-bit response packed MSB-first (192 bytes)",
     "puf_tag": "tag = HMAC( HKDF(w, helper.salt, \"litezero/v1/kek-tag\", 32), challenge || sketch || salt )"
   },
@@ -57,10 +57,10 @@
     "sealed_dD": "AES-256-GCM_{K_W}( d_D ; iv = random 12 bytes, aad = \"litezero/blackkey/v1|<droneId>\" )"
   },
   "lengths": {
-    "nonce": 16, "point": 65, "point_compressed": 33, "scalar": 32, "mac": 32, "iv": 12, "tag": 16,
-    "sig_der_min": 8, "sig_der_max": 72, "sig_raw": 64, "transcript": 32, "master": 64, "subkey": 32,
-    "helper_challenge": 16, "helper_sketch": 192, "helper_salt": 32, "helper_tag": 32,
-    "sealed_record": 60
+    "nonce": 16, "point": 97, "point_compressed": 49, "scalar": 48, "mac": 48, "iv": 12, "tag": 16,
+    "sig_der_min": 8, "sig_der_max": 104, "sig_raw": 96, "transcript": 48, "mac_key": 48, "master": 80, "subkey": 32,
+    "helper_challenge": 16, "helper_sketch": 192, "helper_salt": 32, "helper_tag": 48,
+    "sealed_record_kw": 60, "sealed_record_dD": 76
   },
   "puf": { "n": 511, "k": 259, "t": 30, "blocks": 3, "response_bits": 1533, "leakage_bits": 756, "default_noise": 0.05, "default_reads": 3 },
   "config": {
@@ -79,8 +79,8 @@
       { "name": "authToken", "type": "token" }, { "name": "cloudSig", "bytes": "sig" },
       { "name": "userPub", "bytes": "point" }, { "name": "nonceU", "bytes": 16 }, { "name": "userSig", "bytes": "sig" } ] },
     { "id": "M4", "name": "finish", "dir": "D->U", "fields": [
-      { "name": "dronePub", "bytes": "point" }, { "name": "nonceD", "bytes": 16 }, { "name": "macD", "bytes": 32 } ] },
-    { "id": "M5", "name": "ack", "dir": "U->D", "fields": [ { "name": "macU", "bytes": 32 } ] },
+      { "name": "dronePub", "bytes": "point" }, { "name": "nonceD", "bytes": 16 }, { "name": "macD", "bytes": 48 } ] },
+    { "id": "M5", "name": "ack", "dir": "U->D", "fields": [ { "name": "macU", "bytes": 48 } ] },
     { "id": "D", "name": "data frame", "dir": "either", "fields": [
       { "name": "dir", "bytes": 1 }, { "name": "epoch", "bytes": 4 }, { "name": "chan", "bytes": 1 }, { "name": "seq", "bytes": 8 },
       { "name": "iv", "bytes": 12, "note": "derivable from seq; redundant on the wire" }, { "name": "ct", "type": "payload" }, { "name": "tag", "bytes": 16 } ] }

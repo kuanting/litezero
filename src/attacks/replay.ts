@@ -11,7 +11,7 @@ import { runUserHandshake } from "../services/user.ts";
 import {
   ephemeralEcdh,
   randBytes,
-  sha256,
+  sha384,
   signEcdsa,
 } from "../crypto/primitives.ts";
 import { authorizeDigest, canonicalToken, helloSigDigest } from "../protocol/litezero.ts";

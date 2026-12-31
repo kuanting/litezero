@@ -13,7 +13,7 @@
 //            (Dodis, Reyzin, Smith 2004, §4.1; src/crypto/bch.ts), which
 //            corrects up to 30 residual bit errors per block.
 //   3. Key extraction — the recovered 1533-bit response w feeds a seeded
-//      strong extractor, HKDF-SHA256 with a public 32-byte salt stored in
+//      strong extractor, HKDF-SHA384 with a public 32-byte salt stored in
 //      the helper data, giving the 256-bit KEK K_D. Helper-data leakage is
 //      bounded by the syndrome size, n-k = 252 bits per block (756 bits).
 //   4. Robustness — a keyed tag (HMAC under a second extracted key) over
@@ -27,7 +27,7 @@
 // rho of a real RO-PUF is a measured quantity, and the residual-entropy
 // arithmetic of the paper treats it as a design parameter.
 
-import { countOp, hkdf, hmacSha256, timingSafeEqual } from "./primitives.ts";
+import { countOp, hkdf, hmacSha384, timingSafeEqual } from "./primitives.ts";
 import {
   PUF_ECC,
   PUF_RESPONSE_BITS,
@@ -74,7 +74,7 @@ export interface PufHelperData {
   challenge: Buffer; // 16 B
   sketch: Buffer; // 192 B: 1533 bits of (response XOR codeword), MSB-first packed
   salt: Buffer; // 32 B seeded-extractor salt
-  tag: Buffer; // 32 B keyed tag over (challenge || sketch || salt)
+  tag: Buffer; // 48 B keyed tag over (challenge || sketch || salt)
   ecc: { n: number; k: number; t: number; blocks: number };
 }
 
@@ -192,7 +192,7 @@ export function pufEnroll(seed: PufSeed, opts: PufReadOptions = {}): { kek: Buff
   r0.fill(0);
   const tagKey = hkdf(w, salt, PUF_TAG_INFO, 32);
   const partial = { challenge, sketch, salt };
-  const tag = hmacSha256(tagKey, tagInput(partial));
+  const tag = hmacSha384(tagKey, tagInput(partial));
   tagKey.fill(0);
   // @secret-escapes: kek is returned to pufEnroll's caller (the drone
   // enrollment path) and disposed there with kek.fill(0) after the wrap.
@@ -246,7 +246,7 @@ export function pufRegenerateDetailed(
   const w = Buffer.from(bitsToBytes(r0));
   r0.fill(0);
   const tagKey = hkdf(w, helper.salt, PUF_TAG_INFO, 32);
-  const expectTag = hmacSha256(tagKey, tagInput(helper));
+  const expectTag = hmacSha384(tagKey, tagInput(helper));
   tagKey.fill(0);
   // Constant-time tag comparison: the tag gates KEK regeneration and is
   // keyed by a value derived from the recovered (secret) response.

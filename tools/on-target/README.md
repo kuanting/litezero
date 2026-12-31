@@ -34,20 +34,21 @@ default 1000) with `clock_gettime(CLOCK_MONOTONIC_RAW)`.
 
 | op | what one trial does |
 | --- | --- |
-| `ecdsa_sign` | ECDSA P-256, SHA-256 over a 32-byte message, DER output |
+| `ecdsa_sign` | ECDSA P-384, SHA-384 over a 48-byte message, DER output |
 | `ecdsa_verify` | verify the signature above |
-| `ecdh_keygen` | P-256 key pair (ephemeral `e_D` / `e_U`) |
-| `ecdh_derive` | on-curve check of the peer point + one P-256 scalar multiplication |
+| `ecdh_keygen` | P-384 key pair (ephemeral `e_D` / `e_U`) |
+| `ecdh_derive` | on-curve check of the peer point + one P-384 scalar multiplication |
 | `ecdh_derive_fullcheck` | same, but through `EVP_PKEY_derive_set_peer()`: OpenSSL 3.0's default *full* public-key check adds a second scalar multiplication (about 2x). Reported so the stock-OpenSSL cost is visible; not used by the composites |
-| `hkdf_64B` | HKDF-SHA256 extract+expand: 64-byte IKM, 32-byte salt, 64-byte info, 64-byte output (the master key) |
-| `hkdf_32B` | HKDF-SHA256: 32-byte IKM, empty salt, 20-byte info, 32-byte output (a directional subkey) |
-| `hmac_sha256` | 32-byte key, 40-byte message (a finished MAC) |
-| `sha256_512B` | SHA-256 over 512 bytes |
+| `hkdf_80B` | HKDF-SHA384 extract+expand: 96-byte IKM, 32-byte salt, 66-byte info, 80-byte output (the master key) |
+| `hkdf_32B` | HKDF-SHA384: 32-byte IKM, empty salt, 20-byte info, 32-byte output (a directional subkey) |
+| `hmac_sha384` | 48-byte key, 56-byte message (a finished MAC) |
+| `sha384_512B` | SHA-384 over 512 bytes |
 | `aes_gcm_seal_16B` / `aes_gcm_open_16B` | AES-256-GCM, 12-byte IV, 32-byte AAD, 16-byte payload |
 | `aes_gcm_seal_1KB` / `aes_gcm_open_1KB` | same with a 1024-byte payload |
-| `puf_unseal_sw` | two chained AES-256-GCM opens of 32 bytes each: unwrap the wrapping key, then unwrap the scalar under it. This is only the software half of the PUF-anchored unwrap; see "Not measured" |
-| `drone_stage` | 1 ECDSA verify over a 500-byte token + 1 ECDSA verify over a 32-byte digest + 2 AES-GCM opens (32 B each) + 1 ECDH keygen + 2 ECDH derives + 1 SHA-256 over 700 bytes + 3 HKDF (one 64-byte output with 32-byte salt and 64-byte info, two 32-byte outputs with empty salt) + 2 HMAC-SHA256 |
-| `user_stage` | 2 ECDSA signs + 1 ECDSA verify over 500 B + 1 ECDH keygen + 2 ECDH derives + 1 SHA-256 over 700 B + 3 HKDF + 2 HMAC-SHA256 |
+| `puf_unseal_sw` | two chained AES-256-GCM opens (32 and 48 bytes): unwrap the wrapping key, then unwrap the scalar under it. This is only the software half of the PUF-anchored unwrap; see "Not measured" |
+| `drone_stage` | 1 ECDSA verify over a 544-byte token + 1 ECDSA verify over a 48-byte digest + 2 AES-GCM opens (32 B and 48 B) + 1 ECDH keygen + 2 ECDH derives + 1 SHA-384 over 872 bytes + 3 HKDF (one 64-byte output with 32-byte salt and 64-byte info, two 32-byte outputs with empty salt) + 2 HMAC-SHA384 |
+| `user_stage` | 2 ECDSA signs + 1 ECDSA verify over 544 B + 1 ECDH keygen + 2 ECDH derives + 1 SHA-384 over 872 B + 3 HKDF + 2 HMAC-SHA384 |
+| `st1_user_request` ... `st6_drone_ack` | the handshake cut at its message boundaries: user request, cloud, user hello, drone hello, user finish, drone ack (`scripts/bench-stages.ts` times the same six stages in Node.js) |
 
 The composites call exactly the same functions as the single-op rows, so a
 composite's mean should equal the sum of its parts to within noise; that sum

@@ -140,7 +140,7 @@ export async function attackForwardSecrecy(): Promise<AttackResult> {
 
   // Z_2 = KA(d_D, E_U): the static-ephemeral half of ikm, genuinely
   // recoverable from the leaked d_D and the observed E_U.
-  const dEcdh = createECDH("prime256v1");
+  const dEcdh = createECDH("secp384r1");
   dEcdh.setPrivateKey(dD);
   const z2 = dEcdh.computeSecret(eUPub);
   dD.fill(0);
@@ -149,7 +149,7 @@ export async function attackForwardSecrecy(): Promise<AttackResult> {
   // every ikm they could assemble from the material in hand and confirm none
   // reproduces the session keys. z1 candidates stand in for "the missing half":
   // zeros (unknown), and z2 itself (in case the two branches were ever equal).
-  const zeros = Buffer.alloc(32, 0);
+  const zeros = Buffer.alloc(48, 0);
   const z1Candidates = [zeros, z2];
   const ikmCandidates: Buffer[] = [];
   for (const z1 of z1Candidates) {
@@ -157,7 +157,7 @@ export async function attackForwardSecrecy(): Promise<AttackResult> {
     ikmCandidates.push(Buffer.concat([z2, z1])); // swapped, for good measure
   }
   // Plus a wholly bogus key as a sanity leg (must also fail).
-  const bogus = Buffer.alloc(64, 0xaa);
+  const bogus = Buffer.alloc(96, 0xaa);
   ikmCandidates.push(bogus);
 
   let anyDecoded = false;

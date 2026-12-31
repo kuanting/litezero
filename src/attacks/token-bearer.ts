@@ -79,7 +79,7 @@ export async function attackTokenBearer(): Promise<AttackResult> {
   const forgedHello: HandshakeHello = {
     ...heardHello,
     userPub: attackerEph.pub.toString("base64"),
-    userSig: randBytes(64).toString("base64"),
+    userSig: randBytes(96).toString("base64"),
   };
 
   const tryHello = async (hello: HandshakeHello): Promise<string | null> => {

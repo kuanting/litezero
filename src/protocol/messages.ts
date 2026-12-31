@@ -12,8 +12,8 @@ export type B64 = string;
 /** Public record the cloud stores for each user. */
 export interface UserRecord {
   userId: string;
-  passwordHash: B64; // SHA-256 of password (toy; prod would use Argon2)
-  verifyKeyJwk: unknown; // ECDSA P-256 public key
+  passwordHash: B64; // SHA-384 of password (toy; prod would use Argon2)
+  verifyKeyJwk: unknown; // ECDSA P-384 public key
 }
 
 /** Public record the cloud stores for each drone. */
@@ -34,7 +34,7 @@ export interface AuthorizeRequest {
   droneId: string;
   nonceU: B64;
   ts: number;
-  /** ECDSA over SHA-256("lz/authz/v1" || userId|droneId|nonceU|ts) (authorizeDigest). */
+  /** ECDSA over SHA-384("lz/authz/v1" || userId|droneId|nonceU|ts) (authorizeDigest). */
   userSig: B64;
 }
 

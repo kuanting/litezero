@@ -14,7 +14,7 @@ import {
 import {
   exportPublicJwk,
   generateSigningKey,
-  sha256,
+  sha384,
 } from "../src/crypto/primitives.ts";
 import { generatePufSeed } from "../src/crypto/puf.ts";
 import { wsConnect, wsListen } from "../src/transport/websocket.ts";
@@ -31,7 +31,7 @@ async function main() {
   const userKey = generateSigningKey();
   cloud.registerUser({
     userId: "alice",
-    passwordHash: sha256(Buffer.from("hunter2", "utf8")).toString("base64"),
+    passwordHash: sha384(Buffer.from("hunter2", "utf8")).toString("base64"),
     verifyKeyJwk: exportPublicJwk(userKey.publicKey),
   });
   // Drone
