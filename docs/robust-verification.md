@@ -189,7 +189,7 @@ runtime in addition to the static scan.
 | Code-vs-spec consistency | none | `spec/litezero-v1.json` + `npm run spec:check` (labels, salts, infos, AADs, IVs, lengths, parser rules) |
 | PUF model | zero noise, XOR sketch, unkeyed tag, one-level seal | 5 % read noise, 3-read voting, 3×BCH[511,259,30] code-offset extractor, seeded HKDF extractor, keyed tag, two-level seal (KEK → K_W → d_D) |
 | Post-fix zeroization bugs found | n/a | 3 (user-side `z1`/`z2`/`ikm` + two `kek` paths) |
-| Hardware ECC accelerator claim | asserted | REVISED: software P-256 in PS DRAM with mlock + XMPU-isolated aperture |
+| Hardware ECC accelerator claim | asserted | REVISED: software P-384 in PS DRAM with mlock + XMPU-isolated aperture |
 
 ## 4. What is still out of scope
 

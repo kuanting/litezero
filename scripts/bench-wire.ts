@@ -129,12 +129,16 @@ async function countOps(h: Harness): Promise<{ handshake: Record<string, number>
 
 function storage(): Record<string, Record<string, number | string>> {
   const helper = LEN.helper_challenge + LEN.helper_sketch + LEN.helper_salt + LEN.helper_tag;
+  // One half-open handshake, field by field (PendingSession, pendingKm, pendingTranscript in
+  // src/services/drone.ts): kU2D, kD2U, K_m, the transcript hash (one shared buffer), the
+  // expiry, and the fixture's user identifier and scope, which vary with the deployment.
+  const halfOpen = 2 * 32 + LEN.mac_key + LEN.transcript + 8 + 5 /* alice */ + 17 /* control,telemetry */;
   const droneNv = LEN.sealed_record_kw + LEN.sealed_record_dD + helper + 11 /* droneId */ + LEN.point /* vk_C */ + LEN.point /* one pinned vk_U */;
   return {
     drone: {
       sealed_records_bytes: LEN.sealed_record_kw + LEN.sealed_record_dD, helper_data_bytes: helper, pinned_keys_bytes: 2 * LEN.point, nonvolatile_total_bytes: droneNv,
       nonce_cache_max_entries: MAX_SEEN_HELLO_NONCES, nonce_cache_bound_bytes: MAX_SEEN_HELLO_NONCES * (24 + 8),
-      half_open_max: MAX_PENDING_HANDSHAKES, half_open_bound_bytes: MAX_PENDING_HANDSHAKES * (3 * 32 + 32 + 64),
+      half_open_max: MAX_PENDING_HANDSHAKES, half_open_bound_bytes: MAX_PENDING_HANDSHAKES * halfOpen,
       replay_window_entries: SESSION_REPLAY_WINDOW, session_keys_bytes: 2 * 32,
     },
     user: { signing_key_bytes: LEN.scalar, cloud_key_bytes: LEN.point, pinned_drone_key_bytes: LEN.point, owner_cert_bytes: LEN.sig_raw, nonvolatile_total_bytes: LEN.scalar + 2 * LEN.point + LEN.sig_raw, session_keys_bytes: 2 * 32 },
@@ -154,7 +158,7 @@ function storageTable(st: ReturnType<typeof storage>, origin: string): string {
 \\toprule
 Party & Bytes & Contents \\\\ \\midrule
 Drone, non-volatile & ${d.nonvolatile_total_bytes} & $b_W$ (${LEN.sealed_record_kw} B), $b_D$ (${LEN.sealed_record_dD} B), $h_D$ (${d.helper_data_bytes} B), $\\mathit{droneId}$, $\\mathit{vk}_C$, one pinned $\\mathit{vk}_U$ \\\\
-Drone, RAM caches & $\\le$${d.nonce_cache_bound_bytes + d.half_open_bound_bytes} & nonce cache $\\le$${d.nonce_cache_max_entries}$\\times$${nonceEntry} B plus half-open handshakes $\\le$${d.half_open_max}$\\times$${halfOpenEntry} B; not counted: replay window (${d.replay_window_entries} entries), ${d.session_keys_bytes} B session keys \\\\
+Drone, RAM caches & $\\le$${d.nonce_cache_bound_bytes + d.half_open_bound_bytes} & nonce cache $\\le$${d.nonce_cache_max_entries}$\\times$${nonceEntry} B plus half-open handshakes $\\le$${d.half_open_max}$\\times$${halfOpenEntry} B (two 32 B keys, $K_m$, $\\mathit{tr}$, 8 B expiry, and the 22 B identifier and scope of the fixture); not counted: replay window (${d.replay_window_entries} entries), ${d.session_keys_bytes} B session keys \\\\
 User, non-volatile & ${u.nonvolatile_total_bytes} & $\\mathit{sk}_U$, $\\mathit{vk}_C$, one pinned $Q_D$ with its owner certificate \\\\
 Cloud, per principal & ${c.per_user_bytes} / ${c.per_drone_bytes} & public $\\mathit{vk}_U$ / $Q_D$ and policy; no endpoint secret (token signing uses the protected $\\mathit{sk}_C$) \\\\
 \\bottomrule

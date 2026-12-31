@@ -20,7 +20,7 @@
 //      transcripts cannot derive equal keys by construction — matching
 //      deriveSessionKeys in src/protocol/litezero.ts.
 //   4. 2026-10 resubmission: the transcript is HASHed (not CONCATenated), the
-//      64-byte master output is split into ks || km with the directional keys
+//      80-byte master output is split into ks || km with the directional keys
 //      derived from ks by separate HKDF calls, the authorize digest carries
 //      its "lz/authz/v1" label, and ks itself is queried (it is the key the
 //      computational proof tests).
@@ -65,7 +65,7 @@ principal User[
     knows public uid, did
     knows public ts, authz_label
     epk_U = G^esk_U
-    // Message 1 digest: SHA-256("lz/authz/v1" || uid|did|nonceU|ts) (authorizeDigest).
+    // Message 1 digest: SHA-384("lz/authz/v1" || uid|did|nonceU|ts) (authorizeDigest).
     h_auth = HASH(authz_label, uid, did, nonceU, ts)
     authSig = SIGN(sk_U, h_auth)
 ]
@@ -137,13 +137,13 @@ principal Drone[
     salt_d = CONCAT(nonceU, nonceD)
     // Transcript matches transcriptHash in src/protocol/litezero.ts exactly:
     // token || cloudSig || E_U || nonceU || userSig || E_D || nonceD.
-    // transcriptHash = SHA-256(token || cloudSig || E_U || nonceU || userSig || E_D || nonceD);
+    // transcriptHash = SHA-384(token || cloudSig || E_U || nonceU || userSig || E_D || nonceD);
     // modelled as HASH over the same fields (CONCAT only groups them).
     transcript_d = HASH(CONCAT(token, cloudSig, epk_U, nonceU, userSig), epk_D, nonceD)
     // HKDF info binds the master label AND the transcript hash, matching
     // deriveSessionKeys in src/protocol/litezero.ts
     // (info = "litezero/v1/master" || transcript).
-    // 64-byte master = ks || km (deriveSessionKeys); the directional keys are
+    // 80-byte master = ks || km (deriveSessionKeys); the directional keys are
     // separate HKDF calls on ks with the empty salt and the u2d/d2u labels
     // (deriveSubkey), exactly as in src/protocol/litezero.ts.
     ks_d, km_d = HKDF(salt_d, ikm_d, CONCAT(master_info, transcript_d))
