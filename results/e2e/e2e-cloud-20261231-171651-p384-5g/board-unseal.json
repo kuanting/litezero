@@ -1,0 +1,12 @@
+{
+  "op": "unsealDroneScalar (software PUF regeneration + two AES-GCM unwraps)",
+  "n": 200,
+  "warmup_discarded": 20,
+  "median_ms": 2.233,
+  "p95_ms": 5.252,
+  "mean_ms": 2.814,
+  "min_ms": 1.889,
+  "max_ms": 18.641,
+  "node": "v24.15.0",
+  "arch": "arm64"
+}

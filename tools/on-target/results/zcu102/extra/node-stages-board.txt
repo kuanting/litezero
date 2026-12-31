@@ -1,0 +1,7 @@
+st1_user_request   mean 15.832 ms  sd 0.053  p50 15.821  p99 16.061
+st2_cloud          mean 14.736 ms  sd 0.768  p50 14.665  p99 15.831
+st3_user_hello     mean 14.643 ms  sd 0.445  p50 14.607  p99 15.113
+st4_drone_hello    mean 52.434 ms  sd 0.855  p50 52.301  p99 58.243
+st5_user_finish    mean 31.304 ms  sd 0.618  p50 31.241  p99 36.867
+st6_drone_ack      mean 0.076 ms  sd 0.279  p50 0.057  p99 0.151
+sum of means 129.024 ms (node v24.15.0, OpenSSL 3.5.5)

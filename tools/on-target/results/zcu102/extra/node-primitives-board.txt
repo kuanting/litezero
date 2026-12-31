@@ -1,0 +1,6 @@
+sign median ms 8.10
+verify median ms 6.51
+keygen median ms 7.67
+derive median ms 15.13
+validate median ms 0.20
+setPrivateKey median ms 7.66

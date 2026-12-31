@@ -5,8 +5,8 @@ cflags: -O2 -Wall -Wextra -std=c11
 dynamic: aarch64-none-linux-gnu-gcc -O2 -Wall -Wextra -std=c11 -I build-3.0.2/include -o lz_bench lz_bench.c -L build-3.0.2 -lcrypto -lm -Wl,-rpath,$ORIGIN
 static:  aarch64-none-linux-gnu-gcc -O2 -Wall -Wextra -std=c11 -I build-3.0.2/include -static -o lz_bench_static lz_bench.c build-3.0.2/libcrypto.a -lm -ldl -lpthread
    text	   data	    bss	    dec	    hex	filename
-  24175	   1288	  18560	  44023	   abf7	openssl-3.0.2/lz_bench
-3452187	 336492	  54880	3843559	 3aa5e7	openssl-3.0.2/lz_bench_static
+  26160	   1296	  18992	  46448	   b570	/home/kuanting/lz-ontarget/out/openssl-3.0.2/lz_bench
+3452659	 336492	  55312	3844463	 3aa96f	/home/kuanting/lz-ontarget/out/openssl-3.0.2/lz_bench_static
  0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
  0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
  0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]

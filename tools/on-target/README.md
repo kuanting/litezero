@@ -119,7 +119,7 @@ The numbers are of course not the board's.
 
 ### (d) Board image with OpenSSL 1.1.1 (stock PetaLinux 2022.2)
 
-This is how the numbers in the paper were taken (ZCU102, 28 Dec 2026). On an
+This is how the numbers in the paper were taken (ZCU102, 31 Dec 2026). On an
 x86-64 Linux host, with no root access needed:
 
 1. Unpack the Arm GNU toolchain 11.2-2022.02 (`aarch64-none-linux-gnu`; GCC
@@ -133,10 +133,10 @@ x86-64 Linux host, with no root access needed:
    and the path of that `libcrypto.so.3`.
 
 The reported run used OpenSSL 3.5.5, the version bundled in the Node.js
-24.15.0 that runs the reference implementation on the board; a second set of
-runs with OpenSSL 3.0.2 is in `results/zcu102/extra/` for comparison (its drone
-stage is about 9% slower, and its `ecdh_derive_fullcheck` row is about 1.8x its
-`ecdh_derive` row, whereas the two rows are equal under 3.5.5).
+24.15.0 that runs the reference implementation on the board; one run each
+with OpenSSL 3.0.2 and with 3.5.5 configured with `enable-ec_nistp_64_gcc_128`
+(optimized P-384 field arithmetic) is in `results/zcu102/extra/`. The first has
+the same drone stage within 0.1%; the second takes 12.4 ms instead of 35.6 ms.
 
 ## Run on the board
 

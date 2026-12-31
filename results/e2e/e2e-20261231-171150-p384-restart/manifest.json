@@ -1,0 +1,15 @@
+{
+  "date_local": "20261231-171150",
+  "simulator_commit": "a8ec1c2a25f031ea583825a386e8d6a08bc6ad36",
+  "link_label": "Wi-Fi + wired LAN",
+  "topology": "drone role on the board (wired Ethernet); user and cloud roles on one PC (Wi-Fi); PC and board on the same subnet behind one router; user-to-cloud hop is loopback",
+  "node_pc": "v24.15.0",
+  "node_board": "v24.15.0",
+  "handshakes_per_run": 220,
+  "warmup_discarded": 20,
+  "gap_ms": 200,
+  "runs": 4,
+  "reported_run": 1,
+  "clock_offset_start_s": 0.28,
+  "clock_offset_end_s": -0.242
+}

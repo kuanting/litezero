@@ -1,7 +1,9 @@
-On-target run of 28 Dec 2026 on a ZCU102 (PetaLinux 2022.2, one Cortex-A53 core at 1.2 GHz).
+On-target run of 31 Dec 2026 on a ZCU102 (PetaLinux 2022.2, one Cortex-A53 core at 1.2 GHz),
+P-384 / SHA-384 version of the protocol (commit a8ec1c2). The P-256 run of 28 Dec 2026 is in
+the git history of this folder.
 
-results.csv, meta.json         run 1 of 3 with OpenSSL 3.5.5 (the reported run)
-power.csv, power-summary.json  10 s idle, then `lz_bench --loop 10000`; all monitored rails summed
+results.csv, meta.json         run 1 of 3 with OpenSSL 3.5.5, default build (the reported run)
+power.csv, power-summary.json  10 s idle, then `lz_bench --loop 3000`; all monitored rails summed
 
 The board image ships OpenSSL 1.1.1 only, so the harness was cross-compiled and run against its
 own libcrypto.so.3 (build option (d) of ../../README.md). It was bound to CPU 1 with extra/pin.c,
@@ -9,7 +11,12 @@ because the image has no taskset.
 
 extra/
   openssl-3.5.5-results-run2.csv, -run3.csv   the two consistency runs
-  openssl-3.0.2-results-run1..3.csv, -meta-run1.json   the same protocol with OpenSSL 3.0.2
+  openssl-3.5.5-nistp-*         the same source built with enable-ec_nistp_64_gcc_128, which adds
+                                optimized P-384 field arithmetic (1 run, with power)
+  openssl-3.0.2-results-run1.csv, -meta-run1.json   the same protocol with OpenSSL 3.0.2 (1 run)
   power-summary-ps-rails.json   second power pass, summing only the ten monitors on the PS side
+  node-stages-board.txt         scripts/bench-stages.ts --n 300 --warmup 20 run on the board (Node.js 24.15.0)
+  node-primitives-board.txt     medians of 200 calls of the Node.js primitives (node-primitives.ts,
+                                run from the repository root)
   BUILD-openssl-*.txt           toolchain, configure line, compile commands, section sizes
   pin.c                         the CPU-affinity helper
