@@ -144,7 +144,7 @@ async function main(): Promise<void> {
   }));
   results.push(bench("sha384_512B", () => { const m = randBytes(512); return () => { sha384(m); }; }));
   results.push(bench("hmac_sha384_56B", () => { const k = randBytes(48); const m = randBytes(56); return () => { hmacSha384(k, m); }; }));
-  results.push(bench("hkdf_64B", () => {
+  results.push(bench("hkdf_80B", () => {
     const ikm = randBytes(96); const salt = randBytes(32); const info = randBytes(66);
     return () => { hkdf(ikm, salt, info, 80); };
   }));
